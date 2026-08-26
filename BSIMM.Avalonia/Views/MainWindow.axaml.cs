@@ -13,6 +13,7 @@ using BeatSpiderSharp.Models;
 using BSIMM.Avalonia.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -36,6 +37,55 @@ public partial class MainWindow : Window
             Interval = TimeSpan.FromMilliseconds(100)
         };
         _audioTimer.Tick += OnAudioTimerTick;
+        Opened += OnOpened;
+    }
+
+    private async void OnOpened(object? sender, EventArgs e)
+    {
+        Title = $"BSIMM {AppVersion.VersionString}";
+        await CheckForUpdatesAsync();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        var vm = ViewModel;
+        if (vm == null) return;
+        try
+        {
+            using var updater = new UpdateManager(vm.Config);
+            var info = await updater.CheckForUpdateAsync();
+            vm.Config.LastUpdateCheck = DateTime.Now;
+            vm.Config.configUpdate();
+            if (info == null) return;
+
+            bool go = await ShowConfirmDialogAsync("发现新版本",
+                $"发现新版本 {info.NewVersion}\n当前版本: {info.CurrentVersion}\n更新大小: {info.GetFormattedSize()}\n\n是否立即更新？");
+            if (!go) return;
+
+            vm.ActionText = "更新：";
+            vm.StatusText = $"正在下载 {info.NewVersion}...";
+            vm.ProgressValue = 0;
+            var progress = new Progress<int>(pct => Dispatcher.UIThread.Post(() =>
+            {
+                vm.ProgressValue = pct;
+                vm.StatusText = $"正在下载 {info.NewVersion}... {pct}%";
+            }));
+            bool ok = await updater.DownloadAndApplyUpdateAsync(info, progress);
+            if (!ok)
+            {
+                vm.StatusText = "更新失败";
+                return;
+            }
+
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            Close();
+        }
+        catch (Exception ex)
+        {
+            vm.StatusText = $"检查更新失败: {ex.Message}";
+        }
     }
 
     private void OnAudioTimerTick(object? sender, EventArgs e)
