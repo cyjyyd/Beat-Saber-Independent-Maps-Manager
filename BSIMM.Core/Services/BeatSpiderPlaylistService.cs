@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BeatSaberIndependentMapsManager.BeatSpiderSharp;
-using BeatSpiderSharp.Extensions;
+using BeatSpiderSharp.Core;
 using BeatSpiderSharp.Models;
-using Newtonsoft.Json;
 
 namespace BeatSaberIndependentMapsManager.Services
 {
@@ -14,27 +12,18 @@ namespace BeatSaberIndependentMapsManager.Services
     {
         public async Task ExportPlaylistAsync(
             List<BeatSaverMap> maps, string title, string author, string targetPath,
-            Stream coverStream, CancellationToken cToken = default)
+            CancellationToken cToken = default)
         {
             var songs = maps.Select(m => m.ToBeatSpiderSong()).ToList();
-            var playlist = new BeatSaberPlaylistsLib.Legacy.LegacyPlaylist(title, title,
-                string.IsNullOrWhiteSpace(author) ? null : author)
-            { ReadOnly = true };
-
-            if (coverStream != null)
-            {
-                await coverStream.FlushAsync(cToken);
-                coverStream.Position = 0;
-                playlist.SetCover(coverStream);
-            }
-
-            foreach (var song in songs)
-            {
-                playlist.Add(song.Hash, song.BeatSaverSong.Metadata?.SongName, song.Bsr, null);
-            }
-
-            var serializer = JsonSerializer.Create(new JsonSerializerSettings { Formatting = Formatting.Indented });
-            serializer.Serialize(playlist, targetPath);
+            var exporter = new PlaylistExporter { PostProcess = false };
+            var description = "本歌单由 BSIMM 使用 BeatSpiderSharp 导出\r\n项目地址：https://github.com/cyjyyd/Beat-Saber-Independent-Maps-Manager";
+            await exporter.ExportAsync(
+                songs,
+                title,
+                string.IsNullOrWhiteSpace(author) ? "BSIMM" : author,
+                description,
+                targetPath,
+                cToken);
         }
     }
 }

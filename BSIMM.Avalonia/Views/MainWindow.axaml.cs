@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using BeatSaberIndependentMapsManager;
+using BeatSaberIndependentMapsManager.BeatSpiderSharp;
 using BeatSaberIndependentMapsManager.ViewModels;
 using BeatSaberIndependentMapsManager.Services;
 using BSIMM.Avalonia.Services;
@@ -584,7 +585,8 @@ public partial class MainWindow : Window
             bool requiresCache = vm.BeatSaverSearch.RequiresLocalCache(preset);
             if (requiresCache)
             {
-                vm.StatusText = "正在使用本地缓存筛选 (BeatSpiderSharp)...";
+                CanUseBeatSpiderSharp(vm, preset, requiresCache, out var engineLabel);
+                vm.StatusText = $"正在使用本地缓存筛选 ({engineLabel})...";
 
                 if (!vm.LocalCache.IsCacheAvailable)
                 {
@@ -596,28 +598,28 @@ public partial class MainWindow : Window
                         await DownloadCacheWithProgressAsync(vm);
                         if (vm.LocalCache.IsCacheAvailable)
                         {
-                            vm.StatusText = "缓存下载完成，正在筛选...";
-                            var retryResults = await vm.LocalCache.FilterWithBeatSpiderSharpAsync(preset,
-                                new Progress<int>(pct => Dispatcher.UIThread.Post(() => vm.ProgressValue = pct)));
+                            CanUseBeatSpiderSharp(vm, preset, true, out engineLabel);
+                            vm.StatusText = $"缓存下载完成，正在筛选 ({engineLabel})...";
+                            var retryResults = await FilterLocalCacheAsync(vm, preset);
                             DisplaySearchPage(retryResults, page);
-                            vm.StatusText = $"筛选完成：共 {_totalResults} 条，当前第 {_currentPage + 1}/{_totalPages} 页";
+                            vm.StatusText = $"筛选完成（{engineLabel}）：共 {_totalResults} 条，当前第 {_currentPage + 1}/{_totalPages} 页";
                         }
                     }
                     return;
                 }
 
-                var allResults = await vm.LocalCache.FilterWithBeatSpiderSharpAsync(preset,
-                    new Progress<int>(pct => Dispatcher.UIThread.Post(() => vm.ProgressValue = pct)));
+                var allResults = await FilterLocalCacheAsync(vm, preset);
 
                 if (searchToken.IsCancellationRequested) return;
                 DisplaySearchPage(allResults, page);
-                vm.StatusText = $"筛选完成：共 {_totalResults} 条，当前第 {_currentPage + 1}/{_totalPages} 页";
+                vm.StatusText = $"筛选完成（{engineLabel}）：共 {_totalResults} 条，当前第 {_currentPage + 1}/{_totalPages} 页";
                 vm.ProgressValue = 100;
                 _ = PrefetchCoversAsync(_currentSearchResults, _coverLoadCts.Token);
                 return;
             }
 
-            // Online API search (original code path)
+            if (!vm.Config.UseBuiltInFilterEngine)
+                vm.StatusText = "在线搜索不支持 BeatSpiderSharp，已回退应用内置引擎...";
             var filter = vm.BeatSaverSearch.BuildSearchFilterFromPreset(preset);
             var response = await vm.BeatSaverClient.SearchMapsAsync(filter, page);
             
@@ -973,24 +975,20 @@ public partial class MainWindow : Window
                 {
                     if (!vm.LocalCache.IsCacheAvailable)
                     { vm.StatusText = "本地缓存不可用"; vm.ProgressValue = 100; return; }
-                    vm.StatusText = "正在使用本地缓存筛选 (BeatSpiderSharp)...";
-                    var allMaps = await vm.LocalCache.FilterWithBeatSpiderSharpAsync(_currentFilterPreset,
-                        new Progress<int>(pct => Dispatcher.UIThread.Post(() => { vm.ProgressValue = pct / 2; vm.StatusText = $"筛选... {pct}%"; })));
+                    CanUseBeatSpiderSharp(vm, _currentFilterPreset, true, out var engineLabel);
+                    vm.StatusText = $"正在使用本地缓存筛选 ({engineLabel})...";
+                    var allMaps = await FilterLocalCacheAsync(vm, _currentFilterPreset);
 
                     vm.StatusText = $"正在导出歌单（共 {allMaps.Count} 首）...";
                     vm.ProgressValue = 60;
-
-                    var playlistSvc = new BeatSaberIndependentMapsManager.Services.BeatSpiderPlaylistService();
-                    string coverText = PlaylistExportService.ExtractCoverTextFromPresetName(_currentFilterPreset.Name);
-                    using var coverMs = new MemoryStream();
-                    using (var coverImg = PlaylistExportService.GeneratePlaylistCover(coverText ?? _currentFilterPreset.Name))
-                        coverImg.Save(coverMs, System.Drawing.Imaging.ImageFormat.Jpeg);
-                    coverMs.Position = 0;
-                    await playlistSvc.ExportPlaylistAsync(allMaps, _currentFilterPreset.Name, "BSIMM", path, coverMs);
+                    await ExportLocalCachePlaylistAsync(vm, allMaps, _currentFilterPreset, path);
                 }
                 else
                 {
-                    vm.StatusText = "正在获取全部页面...";
+                    if (!vm.Config.UseBuiltInFilterEngine)
+                        vm.StatusText = "在线导出不支持 BeatSpiderSharp，已回退应用内置引擎...";
+                    else
+                        vm.StatusText = "正在获取全部页面...";
                     var allMaps = await vm.BeatSaverSearch.FetchAllMapsForPresetAsync(_currentFilterPreset, useSharedCache: false, pct =>
                     { Dispatcher.UIThread.Post(() => { vm.ProgressValue = pct / 2; vm.StatusText = $"获取... {pct}%"; }); });
 
@@ -1204,10 +1202,15 @@ public partial class MainWindow : Window
                 var preset = presets[i];
                 try
                 {
-                    vm.StatusText = $"正在BSS筛选: {preset.Name}...";
-                    var maps = await vm.LocalCache.FilterWithBeatSpiderSharpAsync(preset, null);
+                    vm.StatusText = $"正在筛选: {preset.Name}...";
+                    var maps = await FilterLocalCacheAsync(vm, preset);
                     if (maps.Count == 0) { zeroResultCount++; }
-                    else { await ExportSingleBssPresetAsync(maps, preset, outputDir); successCount++; }
+                    else
+                    {
+                        string filePath = Path.Combine(outputDir, PlaylistExportService.SanitizeFileName(preset.Name) + ".bplist");
+                        await ExportLocalCachePlaylistAsync(vm, maps, preset, filePath);
+                        successCount++;
+                    }
                 }
                 catch { failCount++; }
                 vm.ProgressValue = (i + 1) * 100 / total;
@@ -1215,7 +1218,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            vm.StatusText = "正在通过API获取数据...";
+            vm.StatusText = !vm.Config.UseBuiltInFilterEngine
+                ? "在线批处理不支持 BeatSpiderSharp，已回退应用内置引擎..."
+                : "正在通过API获取数据...";
             int total = presets.Count;
             for (int i = 0; i < total; i++)
             {
@@ -1242,16 +1247,51 @@ public partial class MainWindow : Window
         vm.ProgressValue = 100;
     }
 
-    private async Task ExportSingleBssPresetAsync(List<BeatSaverMap> maps, FilterPreset preset, string outputDir)
+    private static bool CanUseBeatSpiderSharp(MainViewModel vm, FilterPreset? preset, bool requiresLocalCache, out string engineLabel)
     {
-        string coverText = PlaylistExportService.ExtractCoverTextFromPresetName(preset.Name);
-        string filePath = Path.Combine(outputDir, PlaylistExportService.SanitizeFileName(preset.Name) + ".bplist");
-        using var coverMs = new MemoryStream();
-        using (var coverImg = PlaylistExportService.GeneratePlaylistCover(coverText ?? preset.Name))
-            coverImg.Save(coverMs, System.Drawing.Imaging.ImageFormat.Jpeg);
-        coverMs.Position = 0;
+        if (vm.Config.UseBuiltInFilterEngine)
+        {
+            engineLabel = "应用内置引擎";
+            return false;
+        }
+        if (!requiresLocalCache)
+        {
+            engineLabel = "应用内置引擎（在线模式不支持 BeatSpiderSharp，已回退）";
+            return false;
+        }
+        if (!vm.LocalCache.IsCacheAvailable)
+        {
+            engineLabel = "应用内置引擎（本地缓存不可用，已回退）";
+            return false;
+        }
+        if (preset != null && BsfToPresetConverter.HasUnmappableConditions(preset))
+        {
+            engineLabel = "应用内置引擎（含 BeatSpiderSharp 不支持的条件，已回退）";
+            return false;
+        }
+        engineLabel = "BeatSpiderSharp";
+        return true;
+    }
+
+    private async Task<List<BeatSaverMap>> FilterLocalCacheAsync(MainViewModel vm, FilterPreset preset)
+    {
+        var progress = new Progress<int>(pct => Dispatcher.UIThread.Post(() => vm.ProgressValue = pct));
+        if (!CanUseBeatSpiderSharp(vm, preset, true, out _))
+            return await Task.Run(() => vm.LocalCache.ParallelFilterMaps(preset, progress));
+        return await vm.LocalCache.FilterWithBeatSpiderSharpAsync(preset, progress);
+    }
+
+    private async Task ExportLocalCachePlaylistAsync(MainViewModel vm, List<BeatSaverMap> maps, FilterPreset preset, string path)
+    {
+        if (!CanUseBeatSpiderSharp(vm, preset, true, out _))
+        {
+            string coverText = PlaylistExportService.ExtractCoverTextFromPresetName(preset.Name);
+            await Task.Run(() => vm.PlaylistExporter.ExportMapsToPlaylist(maps, path, preset.Name, coverText));
+            return;
+        }
+
         var svc = new BeatSaberIndependentMapsManager.Services.BeatSpiderPlaylistService();
-        await svc.ExportPlaylistAsync(maps, preset.Name, "BSIMM", filePath, coverMs);
+        await svc.ExportPlaylistAsync(maps, preset.Name, "BSIMM", path);
     }
 
     private async void OnSettingsClick(object? sender, RoutedEventArgs e)

@@ -16,6 +16,7 @@ namespace BSIMM.Avalonia.Views
         private CheckBox _chkLocalCache = null!;
         private CheckBox _chkHashCache = null!;
         private CheckBox _chkSystemProxy = null!;
+        private ComboBox _cboFilterEngine = null!;
         private TextBlock _lblCacheStatus = null!;
         private ProgressBar _progressCache = null!;
         private Button _btnDownloadCache = null!;
@@ -30,6 +31,7 @@ namespace BSIMM.Avalonia.Views
             _chkLocalCache = this.FindControl<CheckBox>("ChkLocalCache")!;
             _chkHashCache = this.FindControl<CheckBox>("ChkHashCache")!;
             _chkSystemProxy = this.FindControl<CheckBox>("ChkSystemProxy")!;
+            _cboFilterEngine = this.FindControl<ComboBox>("CboFilterEngine")!;
             _lblCacheStatus = this.FindControl<TextBlock>("LblCacheStatus")!;
             _progressCache = this.FindControl<ProgressBar>("ProgressCache")!;
             _btnDownloadCache = this.FindControl<Button>("BtnDownloadCache")!;
@@ -40,6 +42,7 @@ namespace BSIMM.Avalonia.Views
             _chkLocalCache.IsChecked = config.LocalCaChe;
             _chkHashCache.IsChecked = config.HashCache;
             _chkSystemProxy.IsChecked = config.UseSystemProxy;
+            _cboFilterEngine.SelectedIndex = config.UseBuiltInFilterEngine ? 0 : 1;
 
             RefreshCacheStatus();
 
@@ -101,6 +104,13 @@ namespace BSIMM.Avalonia.Views
         private void OnHashCacheChanged(object? sender, RoutedEventArgs e)
         {
             _config.HashCache = _chkHashCache.IsChecked ?? false;
+            _config.configUpdate();
+        }
+
+        private void OnFilterEngineChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_config == null || _cboFilterEngine == null) return;
+            _config.UseBuiltInFilterEngine = _cboFilterEngine.SelectedIndex != 1;
             _config.configUpdate();
         }
 

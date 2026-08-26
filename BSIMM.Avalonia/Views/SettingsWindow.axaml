@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="BSIMM.Avalonia.Views.SettingsWindow"
-        Title="设置" Width="520" Height="560"
+        Title="设置" Width="520" Height="640"
         Icon="/Assets/aa2yv-q2dg9-001.ico"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -71,6 +71,13 @@
 
                         <CheckBox Name="ChkHashCache" Content="启用哈希缓存（加速歌单导出）" Click="OnHashCacheChanged" Foreground="{DynamicResource TextPrimaryBrush}" />
                         <CheckBox Name="ChkSystemProxy" Content="使用系统代理（推荐国内用户开启）" Click="OnSystemProxyChanged" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="本地缓存筛选引擎" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />
+                        <ComboBox Name="CboFilterEngine" MinWidth="280" HorizontalAlignment="Left" SelectionChanged="OnFilterEngineChanged">
+                            <ComboBoxItem Content="应用内置引擎（更精准快速）" />
+                            <ComboBoxItem Content="BeatSpiderSharp" />
+                        </ComboBox>
+                        <TextBlock Text="仅影响本地缓存筛选与对应歌单导出。在线搜索始终使用 BeatSaver API。"
+                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </Border>
 
