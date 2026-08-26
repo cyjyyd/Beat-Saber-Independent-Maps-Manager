@@ -70,6 +70,8 @@ namespace BeatSaberIndependentMapsManager
 
         // 轻量级读取器（用于批处理缓存复用）
         private LocalCacheReader sharedReader;
+        private BsrHashIndex _bsrHashIndex;
+        private readonly object _indexLock = new object();
 
         /// <summary>
         /// Event raised when download progress changes
@@ -118,6 +120,9 @@ namespace BeatSaberIndependentMapsManager
                     cacheDate = new DateTimeOffset(File.GetLastWriteTimeUtc(cachePath)).ToUnixTimeSeconds();
                 }
                 catch { }
+                _bsrHashIndex = BsrHashIndex.TryLoad(cachePath);
+                if (_bsrHashIndex == null)
+                    _ = Task.Run(EnsureIndexLoaded);
             }
         }
 
@@ -150,6 +155,45 @@ namespace BeatSaberIndependentMapsManager
             {
                 cacheAvailable = false;
                 cacheDate = 0;
+                lock (_indexLock)
+                {
+                    _bsrHashIndex = null;
+                }
+            }
+        }
+
+        public bool TryGetOfficialHash(string bsr, out string hash)
+        {
+            hash = null;
+            if (string.IsNullOrEmpty(bsr) || !IsCacheAvailable)
+                return false;
+            EnsureIndexLoaded();
+            return _bsrHashIndex != null && _bsrHashIndex.TryGet(bsr, out hash);
+        }
+
+        public int OfficialHashCount
+        {
+            get
+            {
+                EnsureIndexLoaded();
+                return _bsrHashIndex?.Count ?? 0;
+            }
+        }
+
+        private void EnsureIndexLoaded()
+        {
+            lock (_indexLock)
+            {
+                if (_bsrHashIndex != null && _bsrHashIndex.IsValidFor(cachePath))
+                    return;
+                if (!File.Exists(cachePath))
+                {
+                    _bsrHashIndex = null;
+                    return;
+                }
+                _bsrHashIndex = BsrHashIndex.LoadOrBuild(cachePath);
+                if (_bsrHashIndex != null && _bsrHashIndex.CacheDate > 0)
+                    cacheDate = _bsrHashIndex.CacheDate;
             }
         }
 
@@ -238,16 +282,30 @@ namespace BeatSaberIndependentMapsManager
 
                         cacheAvailable = true;
 
-                        // Read the actual date from the downloaded JSON file
-                        long downloadedDate = ReadCacheDate();
-                        if (downloadedDate > 0)
+                        DownloadProgress?.Invoke(this, new CacheDownloadProgress
                         {
-                            cacheDate = downloadedDate;
+                            Status = "正在建立哈希索引...",
+                            SourceIndex = i,
+                            TotalSources = CacheUrls.Length
+                        });
+
+                        try
+                        {
+                            lock (_indexLock)
+                            {
+                                _bsrHashIndex = BsrHashIndex.Build(cachePath);
+                                if (_bsrHashIndex.CacheDate > 0)
+                                    cacheDate = _bsrHashIndex.CacheDate;
+                                else
+                                    cacheDate = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                            }
                         }
-                        else
+                        catch
                         {
-                            // Fallback to current time if date field not found
-                            cacheDate = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                            long downloadedDate = ReadCacheDate();
+                            cacheDate = downloadedDate > 0
+                                ? downloadedDate
+                                : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                         }
 
                         DownloadProgress?.Invoke(this, new CacheDownloadProgress
@@ -2183,6 +2241,10 @@ namespace BeatSaberIndependentMapsManager
         {
             cachePath = path;
             cacheAvailable = File.Exists(path);
+            lock (_indexLock)
+            {
+                _bsrHashIndex = cacheAvailable ? BsrHashIndex.TryLoad(path) : null;
+            }
         }
 
         /// <summary>
@@ -2349,8 +2411,41 @@ namespace BeatSaberIndependentMapsManager
         /// <summary>
         /// Deletes the cache file
         /// </summary>
+        public Dictionary<string, BeatSaverMap> GetMapsByIds(IEnumerable<string> ids, IProgress<int> progress = null)
+        {
+            var wanted = new HashSet<string>(
+                (ids ?? Array.Empty<string>())
+                    .Select(BsrHashIndex.NormalizeBsr)
+                    .Where(id => !string.IsNullOrEmpty(id)),
+                StringComparer.Ordinal);
+            var found = new Dictionary<string, BeatSaverMap>(wanted.Count, StringComparer.Ordinal);
+            if (wanted.Count == 0 || !IsCacheAvailable)
+                return found;
+
+            using var reader = new LocalCacheReader(cachePath);
+            foreach (var slim in reader.StreamFilterMaps(new FilterPreset("all"), progress))
+            {
+                if (string.IsNullOrEmpty(slim.Id))
+                    continue;
+                string id = slim.Id.ToLowerInvariant();
+                if (!wanted.Contains(id))
+                    continue;
+                if (string.IsNullOrEmpty(slim.DownloadURL) && !string.IsNullOrEmpty(slim.Hash))
+                    slim.DownloadURL = Services.BeatSpiderDownloadService.CdnUrl(slim.Hash);
+                found[id] = slim.ToFullMap();
+                if (found.Count >= wanted.Count)
+                    break;
+            }
+            return found;
+        }
+
         public void DeleteCache()
         {
+            lock (_indexLock)
+            {
+                _bsrHashIndex = null;
+                BsrHashIndex.DeleteSidecar(cachePath);
+            }
             if (File.Exists(cachePath))
             {
                 File.Delete(cachePath);

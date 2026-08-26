@@ -65,6 +65,9 @@ namespace BeatSaberIndependentMapsManager.ViewModels
         [ObservableProperty]
         private bool _isMusicPackSynced;
 
+        [ObservableProperty]
+        private string _musicPackUpdateStatus = "未检查";
+
         partial void OnSelectedMusicPackChanged(string value)
         {
             RunOnUIThread(() =>
@@ -73,6 +76,7 @@ namespace BeatSaberIndependentMapsManager.ViewModels
                 MusicPackSongCount = 0;
                 IsMusicPackHashCached = false;
                 IsMusicPackSynced = false;
+                MusicPackUpdateStatus = "未检查";
                 MusicPackCoverPath = null;
 
                 if (value != null)
@@ -87,18 +91,13 @@ namespace BeatSaberIndependentMapsManager.ViewModels
                             }
                             MusicPackSongCount = songDict.Count;
 
-                            // Check Hash Cache
                             bool cached = true;
-                            if (HashCache.SongsHash == null) cached = false;
-                            else
+                            foreach (var key in songDict.Keys)
                             {
-                                foreach(var key in songDict.Keys)
+                                if (!HashCache.HasHashFor(key))
                                 {
-                                    if (!HashCache.SongsHash.ContainsKey(key))
-                                    {
-                                        cached = false;
-                                        break;
-                                    }
+                                    cached = false;
+                                    break;
                                 }
                             }
                             IsMusicPackHashCached = cached;
@@ -274,10 +273,11 @@ namespace BeatSaberIndependentMapsManager.ViewModels
 
             GameDetector = new GameInstanceDetector();
             AudioPreview = new AudioPreviewService();
-            HashCache = new HashCacheService();
+            LocalCache = new LocalCacheManager() { UseSystemProxy = config.UseSystemProxy };
+            HashCache = new HashCacheService(key =>
+                LocalCache.TryGetOfficialHash(key, out var hash) ? hash : null);
             SongScanner = new SongScanService();
             PlaylistExporter = new PlaylistExportService(HashCache, config);
-            LocalCache = new LocalCacheManager() { UseSystemProxy = config.UseSystemProxy };
             BeatSaverSearch = new BeatSaverSearchService(BeatSaverClient, LocalCache);
         }
 
@@ -360,7 +360,7 @@ namespace BeatSaberIndependentMapsManager.ViewModels
                 GameInstancesText = $"游戏版本: {sb.ToString().Trim()}";
             }
 
-            if (_config.HashCache)
+            if (File.Exists("hash.cache"))
             {
                 _view.Log("正在加载本地哈希缓存...");
                 HashCache.LoadCache();

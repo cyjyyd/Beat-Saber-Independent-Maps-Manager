@@ -9,6 +9,7 @@ using BeatSaberIndependentMapsManager;
 using BeatSaberIndependentMapsManager.BeatSpiderSharp;
 using BeatSaberIndependentMapsManager.ViewModels;
 using BeatSaberIndependentMapsManager.Services;
+using BeatSpiderSharp.Models;
 using BSIMM.Avalonia.Services;
 using System;
 using System.Collections.Generic;
@@ -152,8 +153,7 @@ public partial class MainWindow : Window
                 }
 
                 // 6. Automatically generate hash cache if enabled (this is where real-time progress happens)
-                var config = new Config();
-                if (config.HashCache && result.ResultType == ScanResultType.MusicPack && !string.IsNullOrEmpty(result.MusicPackName))
+                if (vm.Config.HashCache && result.ResultType == ScanResultType.MusicPack && !string.IsNullOrEmpty(result.MusicPackName))
                 {
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
@@ -171,7 +171,7 @@ public partial class MainWindow : Window
                         vm.HashCache.SaveCache();
                     }
                 }
-                else if (config.HashCache && result.ResultType == ScanResultType.Multiple)
+                else if (vm.Config.HashCache && result.ResultType == ScanResultType.Multiple)
                 {
                     // Cache all packs
                     foreach (var packName in vm.GetMusicPackNames())
@@ -618,6 +618,7 @@ public partial class MainWindow : Window
                 return;
             }
 
+            // Online API search: BeatSpiderSharp has no online search; always use built-in.
             if (!vm.Config.UseBuiltInFilterEngine)
                 vm.StatusText = "在线搜索不支持 BeatSpiderSharp，已回退应用内置引擎...";
             var filter = vm.BeatSaverSearch.BuildSearchFilterFromPreset(preset);
@@ -1292,6 +1293,164 @@ public partial class MainWindow : Window
 
         var svc = new BeatSaberIndependentMapsManager.Services.BeatSpiderPlaylistService();
         await svc.ExportPlaylistAsync(maps, preset.Name, "BSIMM", path);
+    }
+
+    private async void OnDownloadSearchResultsClick(object? sender, RoutedEventArgs e)
+    {
+        var vm = ViewModel;
+        if (_currentFilterPreset == null || _totalResults == 0)
+        {
+            vm.StatusText = "没有可下载的筛选结果";
+            return;
+        }
+
+        var topLevel = GetTopLevel(this);
+        if (topLevel == null) return;
+        var folder = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "选择歌曲下载目录",
+            AllowMultiple = false
+        });
+        if (folder == null || folder.Count == 0) return;
+        string dest = folder[0].Path.LocalPath;
+
+        vm.ActionText = "下载：";
+        vm.ProgressValue = 0;
+        try
+        {
+            vm.StatusText = "正在收集筛选结果...";
+            var maps = await GetAllMapsForCurrentPresetAsync(vm);
+            if (maps.Count == 0)
+            {
+                vm.StatusText = "没有可下载的谱面";
+                vm.ProgressValue = 100;
+                return;
+            }
+
+            vm.StatusText = $"正在用 BeatSpiderSharp 下载 {maps.Count} 首...";
+            var dl = new BeatSpiderDownloadService();
+            var failed = await dl.DownloadAsync(maps, dest, skipExisting: true,
+                folderTemplate: $"{Templates.BSR} ({Templates.SONG_NAME} - {Templates.MAPPER})");
+            vm.StatusText = failed.Count == 0
+                ? $"下载完成：{maps.Count} 首"
+                : $"下载完成：成功 {maps.Count - failed.Count}，失败 {failed.Count}";
+            vm.ProgressValue = 100;
+        }
+        catch (Exception ex)
+        {
+            vm.StatusText = $"下载失败: {ex.Message}";
+            vm.ProgressValue = 100;
+        }
+    }
+
+    private async void OnUpdatePackMapsClick(object? sender, RoutedEventArgs e)
+    {
+        var vm = ViewModel;
+        string packName = vm.SelectedMusicPack;
+        if (string.IsNullOrEmpty(packName) || !vm.MusicPackInfo.TryGetValue(packName, out var packSongs))
+        {
+            vm.StatusText = "请先选择曲包";
+            return;
+        }
+        if (!vm.LocalCache.IsCacheAvailable)
+        {
+            vm.StatusText = "需要本地缓存才能检查谱面更新";
+            return;
+        }
+
+        vm.ActionText = "更新：";
+        vm.ProgressValue = 0;
+        vm.MusicPackUpdateStatus = "检查中...";
+        vm.StatusText = "正在对比本地谱面与官方哈希...";
+
+        try
+        {
+            var dl = new BeatSpiderDownloadService();
+            var outdated = await dl.FindOutdatedAsync(packSongs,
+                key => vm.LocalCache.TryGetOfficialHash(key, out var hash) ? hash : null,
+                new Progress<int>(pct => Dispatcher.UIThread.Post(() => vm.ProgressValue = pct)));
+
+            if (outdated.Count == 0)
+            {
+                vm.MusicPackUpdateStatus = "已是最新";
+                vm.StatusText = "曲包谱面已是最新版本";
+                vm.ProgressValue = 100;
+                return;
+            }
+
+            vm.MusicPackUpdateStatus = $"{outdated.Count} 首可更新";
+            bool go = await ShowConfirmDialogAsync("更新谱面",
+                $"发现 {outdated.Count} 首本地谱面落后于官方版本。是否下载最新版并替换？\n旧文件夹会在下载成功后删除。");
+            if (!go)
+            {
+                vm.StatusText = "已取消更新";
+                return;
+            }
+
+            vm.StatusText = "正在从缓存读取最新谱面信息...";
+            var latest = vm.LocalCache.GetMapsByIds(outdated.Select(o => o.Key),
+                new Progress<int>(pct => Dispatcher.UIThread.Post(() => vm.ProgressValue = pct)));
+
+            var maps = new List<BeatSaverMap>();
+            foreach (var item in outdated)
+            {
+                string bsr = BsrHashIndex.NormalizeBsr(item.Key);
+                if (latest.TryGetValue(bsr, out var map))
+                    maps.Add(map);
+                else
+                {
+                    var fallback = BeatSpiderDownloadService.FromMinimal(
+                        bsr, item.OfficialHash, item.Song._songName, item.Song._levelAuthorName, null);
+                    if (fallback != null)
+                        maps.Add(fallback.ToBeatSaverMap());
+                }
+            }
+
+            if (!vm.MusicPackPath.TryGetValue(packName, out var packPath) || string.IsNullOrEmpty(packPath))
+            {
+                vm.StatusText = "找不到曲包目录";
+                return;
+            }
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "bsimm-upd-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                vm.StatusText = $"正在下载 {maps.Count} 首更新...";
+                var failed = await dl.DownloadAsync(maps, tempDir, skipExisting: false, folderTemplate: Templates.BSR);
+                int updated = dl.ReplaceUpdatedFolders(outdated, failed, tempDir);
+                vm.MusicPackUpdateStatus = failed.Count == 0
+                    ? $"已更新 {updated} 首"
+                    : $"已更新 {updated} 首，失败 {failed.Count}";
+                vm.StatusText = vm.MusicPackUpdateStatus;
+                vm.ProgressValue = 100;
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            vm.MusicPackUpdateStatus = "检查失败";
+            vm.StatusText = $"更新失败: {ex.Message}";
+            vm.ProgressValue = 100;
+        }
+    }
+
+    private async Task<List<BeatSaverMap>> GetAllMapsForCurrentPresetAsync(MainViewModel vm)
+    {
+        bool requiresCache = vm.BeatSaverSearch.RequiresLocalCache(_currentFilterPreset);
+        if (requiresCache)
+        {
+            if (!vm.LocalCache.IsCacheAvailable)
+                return new List<BeatSaverMap>();
+            return await FilterLocalCacheAsync(vm, _currentFilterPreset!);
+        }
+        return await vm.BeatSaverSearch.FetchAllMapsForPresetAsync(_currentFilterPreset, useSharedCache: false, pct =>
+        {
+            Dispatcher.UIThread.Post(() => { vm.ProgressValue = pct / 2; vm.StatusText = $"获取... {pct}%"; });
+        }) ?? new List<BeatSaverMap>();
     }
 
     private async void OnSettingsClick(object? sender, RoutedEventArgs e)

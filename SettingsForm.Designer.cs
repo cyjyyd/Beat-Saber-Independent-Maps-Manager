@@ -46,7 +46,7 @@ namespace BeatSaberIndependentMapsManager
             checkBoxHashCache.Name = "checkBoxHashCache";
             checkBoxHashCache.Size = new System.Drawing.Size(104, 21);
             checkBoxHashCache.TabIndex = 0;
-            checkBoxHashCache.Text = "缓存歌曲Hash";
+            checkBoxHashCache.Text = "扫描时预计算缓存未收录谱的哈希";
             checkBoxHashCache.UseVisualStyleBackColor = true;
             //
             // checkBoxMemFolder

@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="BSIMM.Avalonia.Views.SettingsWindow"
-        Title="设置" Width="520" Height="640"
+         Title="设置" Width="520" Height="640"
         Icon="/Assets/aa2yv-q2dg9-001.ico"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -69,7 +69,9 @@
                     <StackPanel Spacing="10">
                         <TextBlock Text="常规设置" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource HighlightBlueBrush}" />
 
-                        <CheckBox Name="ChkHashCache" Content="启用哈希缓存（加速歌单导出）" Click="OnHashCacheChanged" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <CheckBox Name="ChkHashCache" Content="扫描时预计算缓存未收录谱的哈希" Click="OnHashCacheChanged" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="默认关闭。导出时会按需计算；已在本地缓存中的谱直接用官方哈希。"
+                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <CheckBox Name="ChkSystemProxy" Content="使用系统代理（推荐国内用户开启）" Click="OnSystemProxyChanged" Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock Text="本地缓存筛选引擎" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />
                         <ComboBox Name="CboFilterEngine" MinWidth="280" HorizontalAlignment="Left" SelectionChanged="OnFilterEngineChanged">

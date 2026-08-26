@@ -68,5 +68,36 @@ namespace BeatSaberIndependentMapsManager.Tests.Services
             Assert.Null(exception); // Should not throw ArgumentException or any other exception
             Assert.Equal(200, hashCache.SongsHash.Count); // Should have successfully cached all 200 items
         }
+
+        [Fact]
+        public void SaveAndLoad_UsesPlainJson_AndMigratesBase64()
+        {
+            string path = Path.Combine(_testDirectory, "hash.cache");
+            var official = new Dictionary<string, string> { ["keep"] = "should-not-save" };
+            var cache = new HashCacheService(key => official.TryGetValue(key, out var h) ? h : null, path);
+            cache.SongsHash = new Dictionary<string, string>
+            {
+                ["keep"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ["local"] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            };
+            cache.SaveCache();
+
+            string saved = File.ReadAllText(path);
+            Assert.StartsWith("{", saved.Trim());
+            Assert.DoesNotContain("keep", saved);
+            Assert.Contains("local", saved);
+
+            var loaded = new HashCacheService(null, path);
+            loaded.LoadCache();
+            Assert.True(loaded.SongsHash.ContainsKey("local"));
+            Assert.False(loaded.SongsHash.ContainsKey("keep"));
+
+            string legacy = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                "{\"old\":\"cccccccccccccccccccccccccccccccccccccccc\"}"));
+            File.WriteAllText(path, legacy);
+            var migrated = new HashCacheService(null, path);
+            migrated.LoadCache();
+            Assert.Equal("cccccccccccccccccccccccccccccccccccccccc", migrated.SongsHash["old"]);
+        }
     }
 }

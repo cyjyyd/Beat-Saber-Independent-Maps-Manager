@@ -13,8 +13,16 @@ namespace BeatSaberIndependentMapsManager.Services
     {
         private const string CacheFileName = "hash.cache";
         private Dictionary<string, string> _songsHash;
+        private readonly Func<string, string> _officialHashLookup;
+        private readonly string _cacheFileName;
 
         private readonly object _hashLock = new object();
+
+        public HashCacheService(Func<string, string> officialHashLookup = null, string cacheFileName = null)
+        {
+            _officialHashLookup = officialHashLookup;
+            _cacheFileName = string.IsNullOrEmpty(cacheFileName) ? CacheFileName : cacheFileName;
+        }
 
         public Dictionary<string, string> SongsHash
         {
@@ -41,26 +49,30 @@ namespace BeatSaberIndependentMapsManager.Services
         /// </summary>
         public void LoadCache()
         {
-            if (!File.Exists(CacheFileName))
+            if (!File.Exists(_cacheFileName))
                 return;
 
             try
             {
-                byte[] encryptedHash = Convert.FromBase64String(File.ReadAllText(CacheFileName));
-                _songsHash = JsonConvert.DeserializeObject<Dictionary<string, string>>(
-                    System.Text.Encoding.UTF8.GetString(encryptedHash));
+                string text = File.ReadAllText(_cacheFileName);
+                _songsHash = TryParseHashDictionary(text);
+                if (_songsHash == null)
+                {
+                    File.Delete(_cacheFileName);
+                    return;
+                }
+                RemoveOfficialEntries();
             }
-            catch (JsonException)
+            catch
             {
-                File.Delete(CacheFileName);
+                try { File.Delete(_cacheFileName); } catch { }
+                _songsHash = null;
             }
         }
 
-        /// <summary>
-        /// Save hash cache to disk.
-        /// </summary>
         public void SaveCache()
         {
+            RemoveOfficialEntries();
             Dictionary<string, string> copy;
             lock (_hashLock)
             {
@@ -69,9 +81,7 @@ namespace BeatSaberIndependentMapsManager.Services
                 copy = new Dictionary<string, string>(_songsHash);
             }
 
-            string hashResults = JsonConvert.SerializeObject(copy, Formatting.None);
-            File.WriteAllText(CacheFileName,
-                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(hashResults)));
+            File.WriteAllText(_cacheFileName, JsonConvert.SerializeObject(copy, Formatting.None));
         }
 
         /// <summary>
@@ -109,6 +119,14 @@ namespace BeatSaberIndependentMapsManager.Services
 
                     if (!containsKey)
                     {
+                        string official = LookupOfficialHash(kvp.Key);
+                        if (!string.IsNullOrEmpty(official))
+                        {
+                            var skipped = System.Threading.Interlocked.Increment(ref processed);
+                            onProgress?.Invoke(skipped * 100 / total);
+                            return;
+                        }
+
                         string hash = await ComputeSongHashAsync(kvp.Value);
                         lock (_hashLock)
                         {
@@ -132,8 +150,20 @@ namespace BeatSaberIndependentMapsManager.Services
         /// Get hash for a single song (from cache or compute).
         /// Returns null if hash computation fails (e.g. missing files).
         /// </summary>
+        public bool HasHashFor(string key)
+        {
+            if (!string.IsNullOrEmpty(LookupOfficialHash(key)))
+                return true;
+            lock (_hashLock)
+                return _songsHash != null && _songsHash.ContainsKey(key);
+        }
+
         public async Task<string> GetOrComputeHashAsync(string key, SongMap songMap)
         {
+            string official = LookupOfficialHash(key);
+            if (!string.IsNullOrEmpty(official))
+                return official;
+
             lock (_hashLock)
             {
                 if (_songsHash != null && _songsHash.TryGetValue(key, out string cached))
@@ -191,14 +221,70 @@ namespace BeatSaberIndependentMapsManager.Services
         /// </summary>
         public void DeleteCache()
         {
-            if (File.Exists(CacheFileName))
-                File.Delete(CacheFileName);
+            if (File.Exists(_cacheFileName))
+                File.Delete(_cacheFileName);
             _songsHash = null;
         }
 
         public void Clear()
         {
             _songsHash?.Clear();
+        }
+
+        internal static Dictionary<string, string> TryParseHashDictionary(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+            try
+            {
+                var direct = JsonConvert.DeserializeObject<Dictionary<string, string>>(text);
+                if (direct != null)
+                    return direct;
+            }
+            catch { }
+
+            try
+            {
+                string json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(text.Trim()));
+                return JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void RemoveOfficialEntries()
+        {
+            if (_officialHashLookup == null)
+                return;
+            lock (_hashLock)
+            {
+                if (_songsHash == null || _songsHash.Count == 0)
+                    return;
+                var remove = new List<string>();
+                foreach (var key in _songsHash.Keys)
+                {
+                    if (!string.IsNullOrEmpty(LookupOfficialHash(key)))
+                        remove.Add(key);
+                }
+                foreach (var key in remove)
+                    _songsHash.Remove(key);
+            }
+        }
+
+        private string LookupOfficialHash(string key)
+        {
+            if (_officialHashLookup == null || string.IsNullOrEmpty(key))
+                return null;
+            try
+            {
+                return _officialHashLookup(key);
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 }

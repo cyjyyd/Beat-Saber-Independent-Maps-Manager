@@ -71,6 +71,7 @@ namespace BeatSaberIndependentMapsManager.Services
             string filePath = Path.Combine(outputPath, SanitizeFileName(musicPackName) + ".bplist");
             string json = JsonConvert.SerializeObject(playList, Formatting.None, settings);
             await File.WriteAllTextAsync(filePath, json);
+            _hashCache.SaveCache();
         }
 
         /// <summary>
@@ -97,8 +98,7 @@ namespace BeatSaberIndependentMapsManager.Services
 
             await Task.WhenAll(tasks);
 
-            if (_config.HashCache)
-                _hashCache.SaveCache();
+            _hashCache.SaveCache();
         }
 
         /// <summary>

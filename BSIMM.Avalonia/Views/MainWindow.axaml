@@ -254,11 +254,16 @@
                                         <TextBlock Text="缓存状态: " Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <TextBlock Grid.Column="1" Text="{Binding IsMusicPackHashCached, Converter={x:Static conv:BoolToStringConverter.Instance}}" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" />
                                     </Grid>
-                                    <Grid ColumnDefinitions="Auto,*">
-                                        <TextBlock Text="SongCore: " Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding IsMusicPackSynced, Converter={x:Static conv:BoolToStringConverter.Instance}}" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" />
-                                    </Grid>
-                                </StackPanel>
+                                     <Grid ColumnDefinitions="Auto,*">
+                                         <TextBlock Text="SongCore: " Foreground="{DynamicResource TextSecondaryBrush}" />
+                                         <TextBlock Grid.Column="1" Text="{Binding IsMusicPackSynced, Converter={x:Static conv:BoolToStringConverter.Instance}}" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" />
+                                     </Grid>
+                                     <Grid ColumnDefinitions="Auto,*">
+                                         <TextBlock Text="谱面版本: " Foreground="{DynamicResource TextSecondaryBrush}" />
+                                         <TextBlock Grid.Column="1" Text="{Binding MusicPackUpdateStatus}" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                                     </Grid>
+                                     <Button Content="检查并更新谱面" Click="OnUpdatePackMapsClick" Classes="bs-blue" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="5" />
+                                 </StackPanel>
                             </Border>
                         </Grid>
                     </Border>
@@ -382,6 +387,7 @@
                         <Button Content="打开筛选构建器" Click="OnOpenPresetEditorClick" Classes="bs-blue" />
                         <Button Content="批量导出预设" Click="OnBatchExportClick" Classes="bs-red" />
                         <Button Content="导出搜索结果为歌单" Click="OnExportSearchResultsClick" Classes="bs-red" />
+                        <Button Content="下载筛选结果" Click="OnDownloadSearchResultsClick" Classes="bs-blue" />
                         <Button Content="设置" Click="OnSettingsClick" />
                     </StackPanel>
 
