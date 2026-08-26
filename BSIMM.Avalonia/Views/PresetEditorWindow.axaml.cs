@@ -399,7 +399,7 @@ namespace BSIMM.Avalonia.Views
                 case FilterValueType.NumberWithSort:
                     var limitVal = condition.Value as ResultLimitValue ?? new ResultLimitValue(100);
                     var limitTxt = new TextBox { Text = limitVal.Count.ToString(), MinWidth = 80 };
-                    var sortCmb = new ComboBox { ItemsSource = new[] { "最新上传", "最早上传", "随机" }, SelectedIndex = (int)limitVal.SortOption, MinWidth = 90 };
+                    var sortCmb = new ComboBox { ItemsSource = new[] { "最新上传", "最早上传", "随机", "评分最高" }, SelectedIndex = (int)limitVal.SortOption, MinWidth = 90 };
                     limitTxt.TextChanged += (s, e) => { var r = condition.Value as ResultLimitValue ?? new ResultLimitValue(); r.Count = int.TryParse(limitTxt.Text, out var n) ? n : 100; condition.Value = r; };
                     sortCmb.SelectionChanged += (s, e) => { var r = condition.Value as ResultLimitValue ?? new ResultLimitValue(); r.SortOption = (ResultSortOption)sortCmb.SelectedIndex; condition.Value = r; };
                     panel.Children.Add(limitTxt);

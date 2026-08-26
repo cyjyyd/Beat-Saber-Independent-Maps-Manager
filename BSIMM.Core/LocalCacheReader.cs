@@ -834,95 +834,44 @@ namespace BeatSaberIndependentMapsManager
             bool? result = null;
             LogicOperator? prevOperator = null;
 
-            // NPS 条件组合处理
-            var npsConditions = conditions.Where(c => c.Type == FilterConditionType.MinNps || c.Type == FilterConditionType.MaxNps).ToList();
-            bool npsProcessed = false;
-
-            // SS Stars 条件组合处理
-            var ssStarsConditions = conditions.Where(c => c.Type == FilterConditionType.MinSsStars || c.Type == FilterConditionType.MaxSsStars).ToList();
-            bool ssStarsProcessed = false;
-
-            // BL Stars 条件组合处理
-            var blStarsConditions = conditions.Where(c => c.Type == FilterConditionType.MinBlStars || c.Type == FilterConditionType.MaxBlStars).ToList();
-            bool blStarsProcessed = false;
-
-            // Mod 条件组合处理 (BeatSaver API's Mod params are naturally OR logic)
-            var modConditionTypes = new HashSet<FilterConditionType>
+            for (int i = 0; i < conditions.Count; )
             {
-                FilterConditionType.Chroma,
-                FilterConditionType.Noodle,
-                FilterConditionType.Me,
-                FilterConditionType.Cinema,
-                FilterConditionType.Vivify
-            };
-            var modConditions = conditions.Where(c => modConditionTypes.Contains(c.Type)).ToList();
-            bool modProcessed = false;
+                bool conditionResult;
+                LogicOperator clusterOp;
 
-            for (int i = 0; i < conditions.Count; i++)
-            {
-                var condition = conditions[i];
-                bool? conditionResult = null;
-
-                // NPS 条件
-                if (condition.Type == FilterConditionType.MinNps || condition.Type == FilterConditionType.MaxNps)
+                if (LevelDetailBundle.IsLevelCondition(conditions[i].Type))
                 {
-                    if (!npsProcessed && npsConditions.Any())
+                    var cluster = new List<FilterCondition>();
+                    int j = i;
+                    while (j < conditions.Count && LevelDetailBundle.IsLevelCondition(conditions[j].Type))
                     {
-                        conditionResult = CheckNpsRangeSlim(map, npsConditions);
-                        npsProcessed = true;
+                        cluster.Add(conditions[j]);
+                        if (j < conditions.Count - 1 && conditions[j].Operator == LogicOperator.Or)
+                        {
+                            j++;
+                            break;
+                        }
+                        j++;
                     }
-                }
-                // SS Stars 条件
-                else if (condition.Type == FilterConditionType.MinSsStars || condition.Type == FilterConditionType.MaxSsStars)
-                {
-                    if (!ssStarsProcessed && ssStarsConditions.Any())
-                    {
-                        conditionResult = CheckStarsRangeSlim(map, ssStarsConditions, false);
-                        ssStarsProcessed = true;
-                    }
-                }
-                // BL Stars 条件
-                else if (condition.Type == FilterConditionType.MinBlStars || condition.Type == FilterConditionType.MaxBlStars)
-                {
-                    if (!blStarsProcessed && blStarsConditions.Any())
-                    {
-                        conditionResult = CheckStarsRangeSlim(map, blStarsConditions, true);
-                        blStarsProcessed = true;
-                    }
-                }
-                // Mod 条件 (API behavior: OR params)
-                else if (modConditionTypes.Contains(condition.Type))
-                {
-                    if (!modProcessed && modConditions.Any())
-                    {
-                        conditionResult = CheckModConditionsSlim(map, modConditions);
-                        modProcessed = true;
-                    }
+                    conditionResult = LevelDetailBundle.AnyDiffMatchesAllSlim(map.Diffs, cluster);
+                    clusterOp = cluster[cluster.Count - 1].Operator;
+                    i = j;
                 }
                 else
                 {
-                    // 常规条件
-                    conditionResult = MatchesConditionSlim(map, condition);
+                    conditionResult = MatchesConditionSlim(map, conditions[i]);
+                    clusterOp = conditions[i].Operator;
+                    i++;
                 }
 
-                // 合并结果
-                if (conditionResult.HasValue)
-                {
-                    if (result == null)
-                    {
-                        result = conditionResult.Value;
-                    }
-                    else
-                    {
-                        if (prevOperator == LogicOperator.Or)
-                            result = result.Value || conditionResult.Value;
-                        else
-                            result = result.Value && conditionResult.Value;
-                    }
-                }
+                if (result == null)
+                    result = conditionResult;
+                else if (prevOperator == LogicOperator.Or)
+                    result = result.Value || conditionResult;
+                else
+                    result = result.Value && conditionResult;
 
-                // 更新 prevOperator 为当前条件的 Operator，供下一次迭代使用
-                prevOperator = condition.Operator;
+                prevOperator = clusterOp;
             }
 
             return result ?? true;
@@ -1617,6 +1566,9 @@ namespace BeatSaberIndependentMapsManager
                 case ResultSortOption.Random:
                     var random = new Random();
                     maps = maps.OrderBy(m => random.Next()).ToList();
+                    break;
+                case ResultSortOption.HighestRating:
+                    maps = maps.OrderByDescending(m => m.Score).ToList();
                     break;
             }
 

@@ -44,14 +44,13 @@ public static class BsfToPresetConverter
             Input = { Source = SongInputSource.BeatSaver },
         };
 
-        var resultLimit = filterPreset.HasResultLimit()
-            ? ResolveResultLimit(filterPreset)
-            : null;
-
-        if (resultLimit.HasValue)
+        var resultLimit = ResolveResultLimitValue(filterPreset);
+        if (resultLimit != null && resultLimit.Count > 0)
         {
             preset.Output.LimitSongs = true;
-            preset.Output.MaxSongs = resultLimit;
+            preset.Output.MaxSongs = resultLimit.Count;
+            if (resultLimit.SortOption == ResultSortOption.HighestRating)
+                preset.Output.SortType = SortType.Rating;
         }
 
         var activeGroups = filterPreset.GetActiveGroups();
@@ -350,16 +349,16 @@ public static class BsfToPresetConverter
         }
     }
 
-    private static int? ResolveResultLimit(FilterPreset preset)
+    private static ResultLimitValue ResolveResultLimitValue(FilterPreset preset)
     {
         if (preset.TopLevelResultLimit is { Count: > 0 } topLimit)
-            return topLimit.Count;
+            return topLimit;
 
         foreach (var group in preset.GetActiveGroups())
         {
             var limit = group.GetResultLimit();
             if (limit is { Count: > 0 } rlv)
-                return rlv.Count;
+                return rlv;
         }
 
         return null;

@@ -373,7 +373,8 @@ namespace BeatSaberIndependentMapsManager
     {
         Newest,     // 最新上传
         Oldest,     // 最早上传
-        Random      // 随机
+        Random,     // 随机
+        HighestRating // 评分最高 (对齐 BSS SortType.Rating)
     }
 
     /// <summary>
@@ -399,6 +400,7 @@ namespace BeatSaberIndependentMapsManager
                 ResultSortOption.Newest => "最新上传",
                 ResultSortOption.Oldest => "最早上传",
                 ResultSortOption.Random => "随机",
+                ResultSortOption.HighestRating => "评分最高",
                 _ => SortOption.ToString()
             };
             return $"{Count}首 ({sortName})";
@@ -438,7 +440,7 @@ namespace BeatSaberIndependentMapsManager
                 { FilterConditionType.MinUploadedDate, ("上传时间起始", FilterValueType.Date, null) },
                 { FilterConditionType.MaxUploadedDate, ("上传时间截止", FilterValueType.Date, null) },
                 // Result limit
-                { FilterConditionType.ResultLimit, ("数量限制", FilterValueType.NumberWithSort, new List<string> { "最新上传", "最早上传", "随机" }) },
+                { FilterConditionType.ResultLimit, ("数量限制", FilterValueType.NumberWithSort, new List<string> { "最新上传", "最早上传", "随机", "评分最高" }) },
                 // Additional mods
                 { FilterConditionType.CustomMod, ("包含Mod", FilterValueType.Text, null) },
                 { FilterConditionType.ExcludeCustomMod, ("排除Mod", FilterValueType.ExcludeMod, null) },

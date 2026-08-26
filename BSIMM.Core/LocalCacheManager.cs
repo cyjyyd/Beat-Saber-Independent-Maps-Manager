@@ -658,8 +658,7 @@ namespace BeatSaberIndependentMapsManager
                 if (map != null) results.Add(map);
             }
 
-            if (bssPreset.Output.LimitSongs && bssPreset.Output.MaxSongs.HasValue)
-                results = results.Take(bssPreset.Output.MaxSongs.Value).ToList();
+            results = ApplyResultLimit(results, preset);
 
             progress?.Report(total);
             return results;
@@ -804,7 +803,7 @@ namespace BeatSaberIndependentMapsManager
             if (resultLimit == null || resultLimit.Count <= 0)
                 return maps;
 
-            return ApplySortAndLimit(maps, resultLimit, m => m.Uploaded);
+            return ApplySortAndLimit(maps, resultLimit, m => m.Uploaded, m => m.Score);
         }
 
         /// <summary>
@@ -816,13 +815,13 @@ namespace BeatSaberIndependentMapsManager
             if (resultLimit == null || resultLimit.Count <= 0)
                 return maps;
 
-            return ApplySortAndLimit(maps, resultLimit, m => m.Uploaded);
+            return ApplySortAndLimit(maps, resultLimit, m => m.Uploaded, m => m.Stats?.Score ?? 0);
         }
 
         /// <summary>
         /// Generic method to apply sorting and limit to a list
         /// </summary>
-        private List<T> ApplySortAndLimit<T>(List<T> list, ResultLimitValue resultLimit, Func<T, DateTime> dateSelector)
+        private List<T> ApplySortAndLimit<T>(List<T> list, ResultLimitValue resultLimit, Func<T, DateTime> dateSelector, Func<T, double> scoreSelector)
         {
             switch (resultLimit.SortOption)
             {
@@ -835,6 +834,9 @@ namespace BeatSaberIndependentMapsManager
                 case ResultSortOption.Random:
                     var random = new Random();
                     list = list.OrderBy(m => random.Next()).ToList();
+                    break;
+                case ResultSortOption.HighestRating:
+                    list = list.OrderByDescending(scoreSelector).ToList();
                     break;
             }
             return list.Take(resultLimit.Count).ToList();
@@ -891,95 +893,45 @@ namespace BeatSaberIndependentMapsManager
             bool? result = null;
             LogicOperator? prevOperator = null;
 
-            // Handle NPS conditions together (MinNps and MaxNps should check the same difficulty)
-            var npsConditions = conditions.Where(c => c.Type == FilterConditionType.MinNps || c.Type == FilterConditionType.MaxNps).ToList();
-            bool npsProcessed = false;
-
-            // Handle SS Stars conditions together
-            var ssStarsConditions = conditions.Where(c => c.Type == FilterConditionType.MinSsStars || c.Type == FilterConditionType.MaxSsStars).ToList();
-            bool ssStarsProcessed = false;
-
-            // Handle BL Stars conditions together
-            var blStarsConditions = conditions.Where(c => c.Type == FilterConditionType.MinBlStars || c.Type == FilterConditionType.MaxBlStars).ToList();
-            bool blStarsProcessed = false;
-
-            // Handle Mod conditions together (BeatSaver API's Mod params are naturally OR logic)
-            var modConditionTypes = new HashSet<FilterConditionType>
+            for (int i = 0; i < conditions.Count; )
             {
-                FilterConditionType.Chroma,
-                FilterConditionType.Noodle,
-                FilterConditionType.Me,
-                FilterConditionType.Cinema,
-                FilterConditionType.Vivify
-            };
-            var modConditions = conditions.Where(c => modConditionTypes.Contains(c.Type)).ToList();
-            bool modProcessed = false;
+                bool conditionResult;
+                LogicOperator clusterOp;
 
-            for (int i = 0; i < conditions.Count; i++)
-            {
-                var condition = conditions[i];
-                bool? conditionResult = null;
-
-                // Handle NPS conditions together
-                if (condition.Type == FilterConditionType.MinNps || condition.Type == FilterConditionType.MaxNps)
+                if (LevelDetailBundle.IsLevelCondition(conditions[i].Type))
                 {
-                    if (!npsProcessed && npsConditions.Any())
+                    var cluster = new List<FilterCondition>();
+                    int j = i;
+                    while (j < conditions.Count && LevelDetailBundle.IsLevelCondition(conditions[j].Type))
                     {
-                        conditionResult = CheckNpsRange(map, npsConditions);
-                        npsProcessed = true;
+                        cluster.Add(conditions[j]);
+                        if (j < conditions.Count - 1 && conditions[j].Operator == LogicOperator.Or)
+                        {
+                            j++;
+                            break;
+                        }
+                        j++;
                     }
-                }
-                // Handle SS Stars conditions together
-                else if (condition.Type == FilterConditionType.MinSsStars || condition.Type == FilterConditionType.MaxSsStars)
-                {
-                    if (!ssStarsProcessed && ssStarsConditions.Any())
-                    {
-                        conditionResult = CheckSsStarsRange(map, ssStarsConditions);
-                        ssStarsProcessed = true;
-                    }
-                }
-                // Handle BL Stars conditions together
-                else if (condition.Type == FilterConditionType.MinBlStars || condition.Type == FilterConditionType.MaxBlStars)
-                {
-                    if (!blStarsProcessed && blStarsConditions.Any())
-                    {
-                        conditionResult = CheckBlStarsRange(map, blStarsConditions);
-                        blStarsProcessed = true;
-                    }
-                }
-                // Handle Mod conditions together (API behavior: OR params)
-                else if (modConditionTypes.Contains(condition.Type))
-                {
-                    if (!modProcessed && modConditions.Any())
-                    {
-                        conditionResult = CheckModConditions(map, modConditions);
-                        modProcessed = true;
-                    }
+                    var diffs = map.Versions != null && map.Versions.Count > 0 ? map.Versions[0].Diffs : null;
+                    conditionResult = LevelDetailBundle.AnyDiffMatchesAll(diffs, cluster);
+                    clusterOp = cluster[cluster.Count - 1].Operator;
+                    i = j;
                 }
                 else
                 {
-                    // Regular condition
-                    conditionResult = MatchesCondition(map, condition);
+                    conditionResult = MatchesCondition(map, conditions[i]);
+                    clusterOp = conditions[i].Operator;
+                    i++;
                 }
 
-                // Combine result using the operator from the PREVIOUS condition
-                if (conditionResult.HasValue)
-                {
-                    if (result == null)
-                    {
-                        result = conditionResult.Value;
-                    }
-                    else
-                    {
-                        if (prevOperator == LogicOperator.Or)
-                            result = result.Value || conditionResult.Value;
-                        else
-                            result = result.Value && conditionResult.Value;
-                    }
-                }
+                if (result == null)
+                    result = conditionResult;
+                else if (prevOperator == LogicOperator.Or)
+                    result = result.Value || conditionResult;
+                else
+                    result = result.Value && conditionResult;
 
-                // Update prevOperator for the next condition
-                prevOperator = condition.Operator;
+                prevOperator = clusterOp;
             }
 
             return result ?? true;

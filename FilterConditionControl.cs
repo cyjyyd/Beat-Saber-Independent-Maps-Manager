@@ -324,7 +324,7 @@ namespace BeatSaberIndependentMapsManager
                             Dock = DockStyle.Right,
                             DropDownStyle = ComboBoxStyle.DropDownList
                         };
-                        sortCombo.Items.AddRange(new object[] { "最新上传", "最早上传", "随机" });
+                        sortCombo.Items.AddRange(new object[] { "最新上传", "最早上传", "随机", "评分最高" });
                         sortCombo.SelectedIndex = 0;
 
                         // Initialize from existing value
