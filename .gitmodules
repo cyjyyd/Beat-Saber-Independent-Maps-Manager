@@ -1,0 +1,3 @@
+[submodule "libs/BeatSpiderSharp"]
+	path = libs/BeatSpiderSharp
+	url = https://github.com/cyjyyd/BeatSpiderSharp.git
