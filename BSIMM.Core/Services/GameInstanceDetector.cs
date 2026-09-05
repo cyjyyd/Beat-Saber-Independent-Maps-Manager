@@ -8,10 +8,11 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Newtonsoft.Json;
+using BeatSaberIndependentMapsManager.Abstractions;
 
 namespace BeatSaberIndependentMapsManager.Services
 {
-    internal class GameInstanceDetector
+    internal class GameInstanceDetector : IGameInstanceProvider
     {
         #region P/Invoke
         [DllImport("Everything64.dll", CharSet = CharSet.Unicode)]
@@ -44,11 +45,19 @@ namespace BeatSaberIndependentMapsManager.Services
         {
             get
             {
-                if (!File.Exists("Everything64.dll"))
+                try
+                {
+                    if (!File.Exists("Everything64.dll"))
+                        return false;
+                    Process[] everythingService = Process.GetProcessesByName("Everything");
+                    return everythingService.Length > 1 ||
+                           (everythingService.Length == 1 && everythingService[0].PagedMemorySize64 > 2048 * 1024);
+                }
+                catch
+                {
+                    // Querying process info can fail for elevated processes; fall back to the registry scan.
                     return false;
-                Process[] everythingService = Process.GetProcessesByName("Everything");
-                return everythingService.Length > 1 ||
-                       (everythingService.Length == 1 && everythingService[0].PagedMemorySize64 > 2048 * 1024);
+                }
             }
         }
 

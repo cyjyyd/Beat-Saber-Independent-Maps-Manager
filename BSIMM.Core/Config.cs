@@ -92,6 +92,9 @@ namespace BeatSaberIndependentMapsManager
         public bool UseSystemProxy
             { get; set; } = true; // 默认开启系统代理
         public bool UseBuiltInFilterEngine { get; set; } = true;
+        // 同步目录（SongCore）目标版本记忆
+        public bool RememberSyncTargets { get; set; }
+        public string SyncTargetVersions { get; set; }
         // 更新相关配置
         public string SkipVersion { get; set; }
         public DateTime LastUpdateCheck { get; set; }
@@ -103,6 +106,8 @@ namespace BeatSaberIndependentMapsManager
             LocalCaChe = SafeParseBoolean(ReadIniData("Settings", "LocalCache", "false", iniFilePath));
             UseSystemProxy = SafeParseBoolean(ReadIniData("Settings", "UseSystemProxy", "true", iniFilePath)); // 默认为true
             UseBuiltInFilterEngine = SafeParseBoolean(ReadIniData("Settings", "UseBuiltInFilterEngine", "true", iniFilePath));
+            RememberSyncTargets = SafeParseBoolean(ReadIniData("Settings", "RememberSyncTargets", "false", iniFilePath));
+            SyncTargetVersions = ReadIniData("Settings", "SyncTargetVersions", "", iniFilePath);
             SkipVersion = ReadIniData("Settings", "SkipVersion", "", iniFilePath);
             string lastCheckStr = ReadIniData("Settings", "LastUpdateCheck", "", iniFilePath);
             if (DateTime.TryParse(lastCheckStr, out DateTime lastCheck))
@@ -123,6 +128,8 @@ namespace BeatSaberIndependentMapsManager
             WriteIniData("Settings", "LocalCache", Convert.ToString(LocalCaChe), iniFilePath);
             WriteIniData("Settings", "UseSystemProxy", Convert.ToString(UseSystemProxy), iniFilePath);
             WriteIniData("Settings", "UseBuiltInFilterEngine", Convert.ToString(UseBuiltInFilterEngine), iniFilePath);
+            WriteIniData("Settings", "RememberSyncTargets", Convert.ToString(RememberSyncTargets), iniFilePath);
+            WriteIniData("Settings", "SyncTargetVersions", SyncTargetVersions ?? "", iniFilePath);
             WriteIniData("Settings", "SkipVersion", SkipVersion ?? "", iniFilePath);
             WriteIniData("Settings", "LastUpdateCheck", LastUpdateCheck.ToString("yyyy-MM-dd HH:mm:ss"), iniFilePath);
         }

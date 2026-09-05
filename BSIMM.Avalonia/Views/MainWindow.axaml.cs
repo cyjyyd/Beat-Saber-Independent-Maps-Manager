@@ -337,13 +337,85 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private void OnSaveToSongCoreClick(object? sender, RoutedEventArgs e)
+    private async void OnSaveToSongCoreClick(object? sender, RoutedEventArgs e)
     {
         var vm = ViewModel;
-        int count = vm.SaveSongCoreFolders();
+        var instances = vm.GetGameInstances();
         vm.ActionText = "同步：";
-        vm.StatusText = count > 0 ? $"已成功将目录信息同步至 {count} 个游戏实例！" : "没有检测到需要同步的游戏实例或无曲包";
-        vm.ProgressValue = 100;
+
+        if (instances.Count == 0)
+        {
+            vm.StatusText = "未检测到 Beat Saber 实例，无法同步目录信息！";
+            vm.ProgressValue = 100;
+            return;
+        }
+
+        List<string>? targets = null;
+        if (instances.Count > 1)
+        {
+            var dialog = new GameInstanceSelectWindow(instances, ResolveSyncTargets(vm, instances));
+            bool? confirmed = await dialog.ShowDialog<bool?>(this);
+            if (confirmed != true) return;
+            if (dialog.SelectedKeys.Count == 0)
+            {
+                vm.StatusText = "未选择任何游戏版本，已取消同步。";
+                vm.ProgressValue = 100;
+                return;
+            }
+
+            vm.Config.RememberSyncTargets = dialog.RememberChoice;
+            vm.Config.SyncTargetVersions = dialog.RememberChoice ? string.Join(",", dialog.SelectedKeys) : "";
+            vm.Config.configUpdate();
+
+            targets = dialog.SelectedKeys;
+        }
+
+        vm.StatusText = "正在同步目录信息...";
+        vm.ProgressValue = 0;
+
+        try
+        {
+            var results = await Task.Run(() => vm.SaveSongCoreFolders(targets));
+            vm.ProgressValue = 100;
+            if (results.Count == 0)
+            {
+                vm.StatusText = "没有曲包可同步，请先添加曲包文件夹。";
+                return;
+            }
+
+            int success = results.Count(r => r.Success);
+            if (success == results.Count)
+            {
+                vm.StatusText = $"已成功将目录信息同步至 {success} 个游戏实例！";
+            }
+            else
+            {
+                string failed = string.Join("；", results.Where(r => !r.Success)
+                    .Select(r => $"v{r.InstanceKey} {r.StatusDescription}"));
+                vm.StatusText = $"同步完成：成功 {success}/{results.Count}。未同步：{failed}";
+            }
+        }
+        catch (Exception ex)
+        {
+            vm.StatusText = $"同步失败：{ex.Message}";
+            vm.ProgressValue = 100;
+        }
+    }
+
+    /// <summary>
+    /// Preselection for the sync-target dialog: remembered choice when valid, otherwise every ready instance.
+    /// </summary>
+    private static List<string> ResolveSyncTargets(MainViewModel vm, List<GameInstanceInfo> instances)
+    {
+        var keys = instances.Select(i => i.Key).ToHashSet();
+        var remembered = vm.Config.RememberSyncTargets
+            ? (vm.Config.SyncTargetVersions ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(keys.Contains)
+            : Enumerable.Empty<string>();
+        return remembered.Any()
+            ? remembered.ToList()
+            : instances.Where(i => i.SongCoreReady).Select(i => i.Key).ToList();
     }
 
     private async void OnExportSelectedBplistClick(object? sender, RoutedEventArgs e)

@@ -19,6 +19,7 @@ namespace BeatSaberIndependentMapsManager.ViewModels
     {
         private readonly IMainView _view;
         private readonly Config _config;
+        private readonly IGameInstanceProvider _instanceProvider;
 
         public GameInstanceDetector GameDetector { get; }
         public AudioPreviewService AudioPreview { get; }
@@ -266,12 +267,13 @@ namespace BeatSaberIndependentMapsManager.ViewModels
             _view.RunOnUIThread(action);
         }
 
-        public MainViewModel(IMainView view, Config config)
+        public MainViewModel(IMainView view, Config config, IGameInstanceProvider instanceProvider = null)
         {
             _view = view;
             _config = config;
 
             GameDetector = new GameInstanceDetector();
+            _instanceProvider = instanceProvider ?? GameDetector;
             AudioPreview = new AudioPreviewService();
             LocalCache = new LocalCacheManager() { UseSystemProxy = config.UseSystemProxy };
             HashCache = new HashCacheService(key =>
@@ -281,10 +283,31 @@ namespace BeatSaberIndependentMapsManager.ViewModels
             BeatSaverSearch = new BeatSaverSearchService(BeatSaverClient, LocalCache);
         }
 
-        public int SaveSongCoreFolders()
+        /// <summary>
+        /// Snapshot of all detected game instances with their SongCore readiness, for UI selection.
+        /// </summary>
+        public List<GameInstanceInfo> GetGameInstances()
         {
-            int successCount = 0;
-            if (MusicPackInfo.Count == 0 && DelicatedSongList.Count == 0) return 0;
+            var list = new List<GameInstanceInfo>();
+            foreach (var kvp in _instanceProvider.BSInstancePath)
+            {
+                _instanceProvider.InstanceSongCoreReady.TryGetValue(kvp.Key, out var ready);
+                list.Add(new GameInstanceInfo(kvp.Key, kvp.Value, ready));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Writes the folders.xml of all music packs to the selected Beat Saber instances.
+        /// Pass null to write to every SongCore-ready instance (legacy behaviour).
+        /// </summary>
+        /// <returns>One result per processed instance, in detection order.</returns>
+        public List<InstanceSyncResult> SaveSongCoreFolders(IEnumerable<string> targetInstances = null)
+        {
+            var results = new List<InstanceSyncResult>();
+            if (MusicPackInfo.Count == 0 && DelicatedSongList.Count == 0) return results;
+
+            HashSet<string> targets = targetInstances == null ? null : new HashSet<string>(targetInstances);
 
             XElement rootElement = new XElement("folders");
             lock (_stateLock)
@@ -307,23 +330,39 @@ namespace BeatSaberIndependentMapsManager.ViewModels
             }
 
             // Write to each Beat Saber instance
-            foreach (var instance in GameDetector.BSInstancePath.Keys)
+            foreach (var instance in _instanceProvider.BSInstancePath.Keys)
             {
-                if (GameDetector.InstanceSongCoreReady.ContainsKey(instance) && GameDetector.InstanceSongCoreReady[instance][3])
+                if (targets != null && !targets.Contains(instance)) continue;
+                string gamePath = _instanceProvider.BSInstancePath[instance];
+                bool[] ready = _instanceProvider.InstanceSongCoreReady.TryGetValue(instance, out var r) ? r : null;
+                string targetFolder = Path.Combine(gamePath, "UserData", "SongCore");
+
+                if (ready == null || !ready[3])
                 {
-                    string targetFolder = Path.Combine(GameDetector.BSInstancePath[instance], "UserData", "SongCore");
-                    if (Directory.Exists(targetFolder))
-                    {
-                        try
-                        {
-                            rootElement.Save(Path.Combine(targetFolder, "folders.xml"));
-                            successCount++;
-                        }
-                        catch { }
-                    }
+                    var status = ready != null && ready.Length > 4 && ready[4]
+                        ? InstanceSyncStatus.SongCoreNotInstalled
+                        : InstanceSyncStatus.GameNotLaunchedAfterModInstall;
+                    results.Add(new InstanceSyncResult(instance, gamePath, status));
+                    continue;
+                }
+
+                if (!Directory.Exists(targetFolder))
+                {
+                    results.Add(new InstanceSyncResult(instance, gamePath, InstanceSyncStatus.MissingSongCoreFolder));
+                    continue;
+                }
+
+                try
+                {
+                    rootElement.Save(Path.Combine(targetFolder, "folders.xml"));
+                    results.Add(new InstanceSyncResult(instance, gamePath, InstanceSyncStatus.Success));
+                }
+                catch (Exception ex)
+                {
+                    results.Add(new InstanceSyncResult(instance, gamePath, InstanceSyncStatus.WriteFailed, ex.Message));
                 }
             }
-            return successCount;
+            return results;
         }
 
         public void EnsureLocalCacheInitialized()
@@ -352,10 +391,17 @@ namespace BeatSaberIndependentMapsManager.ViewModels
             else
             {
                 var sb = new System.Text.StringBuilder();
-                foreach(var kvp in GameDetector.BSInstancePath)
+                foreach (var kvp in GameDetector.BSInstancePath)
                 {
-                    sb.Append($"v{kvp.Key} ");
-                    _view.Log($"成功检测到游戏实例: 版本 {kvp.Key}, 路径: {kvp.Value}");
+                    string readyLabel = "未知状态";
+                    if (GameDetector.InstanceSongCoreReady.TryGetValue(kvp.Key, out var ready))
+                    {
+                        if (ready.Length > 3 && ready[3]) readyLabel = "就绪";
+                        else if (ready.Length > 4 && ready[4]) readyLabel = "未装SongCore";
+                        else readyLabel = "待启动游戏";
+                    }
+                    sb.Append($"v{kvp.Key}({readyLabel}) ");
+                    _view.Log($"成功检测到游戏实例: 版本 {kvp.Key}, 路径: {kvp.Value}, 状态: {readyLabel}");
                 }
                 GameInstancesText = $"游戏版本: {sb.ToString().Trim()}";
             }

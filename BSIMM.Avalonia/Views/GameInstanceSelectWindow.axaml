@@ -1,0 +1,130 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BSIMM.Avalonia.Views.GameInstanceSelectWindow"
+        Title="选择同步目标版本"
+        Width="600" Height="430"
+        Icon="/Assets/aa2yv-q2dg9-001.ico"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush">#F4F7FC</SolidColorBrush>
+                    <SolidColorBrush x:Key="PanelBackgroundBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderBrush">#D5DDEB</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextPrimaryBrush">#1A1E24</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextSecondaryBrush">#5A6A85</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextMutedBrush">#9AA8C2</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightBlueBrush">#0078D4</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightGreenBrush">#2E8B57</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightOrangeBrush">#FF4500</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueBgBrush">#E0F2FE</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueBorderBrush">#0078D4</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueHoverBgBrush">#CBE8FE</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueHoverBorderBrush">#005A9E</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueTextBrush">#005A9E</SolidColorBrush>
+                    <SolidColorBrush x:Key="ButtonBackgroundBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="ButtonHoverBrush">#E4E9F2</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppBackgroundBrush">#0B0E14</SolidColorBrush>
+                    <SolidColorBrush x:Key="PanelBackgroundBrush">#12161E</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderBrush">#1C2433</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextPrimaryBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextSecondaryBrush">#8E9EBC</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextMutedBrush">#4B6082</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightBlueBrush">#00D2FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightGreenBrush">#3CB371</SolidColorBrush>
+                    <SolidColorBrush x:Key="HighlightOrangeBrush">#FF6347</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueBgBrush">#005A88</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueBorderBrush">#00C3FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueHoverBgBrush">#0072AB</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueHoverBorderBrush">#00D2FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="BsBlueTextBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="ButtonBackgroundBrush">#1C2433</SolidColorBrush>
+                    <SolidColorBrush x:Key="ButtonHoverBrush">#253246</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="15,8" />
+            <Setter Property="Background" Value="{DynamicResource ButtonBackgroundBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        </Style>
+        <Style Selector="Button.bs-blue">
+            <Setter Property="Background" Value="{DynamicResource BsBlueBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BsBlueBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource BsBlueTextBrush}" />
+        </Style>
+        <Style Selector="Button.bs-blue:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BsBlueHoverBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BsBlueHoverBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource BsBlueTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.instance-status">
+            <Setter Property="Foreground" Value="{DynamicResource HighlightOrangeBrush}" />
+        </Style>
+        <Style Selector="TextBlock.instance-status.ready">
+            <Setter Property="Foreground" Value="{DynamicResource HighlightGreenBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="检测到以下 Beat Saber 版本，请选择要同步目录信息的目标实例："
+                           TextWrapping="Wrap" />
+                <Button Name="BtnSelectAll" Content="全选(就绪)" Click="OnSelectAllClick" Padding="8,3" FontSize="12" />
+                <Button Name="BtnInvert" Content="反选" Click="OnInvertClick" Padding="8,3" FontSize="12" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Instance List -->
+        <Border Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6"
+                Padding="10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl Name="InstanceList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                                    Padding="2,8" Margin="0,0,4,0">
+                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="{Binding DisplayVersion}" FontWeight="Bold"
+                                                   Foreground="{DynamicResource HighlightBlueBrush}" />
+                                        <TextBlock Text="{Binding StatusText}" FontSize="12"
+                                                   Classes="instance-status" Classes.ready="{Binding IsReady}" />
+                                        <TextBlock Text="{Binding Path}" FontSize="12"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </CheckBox>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Bottom -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
+            <CheckBox Grid.Column="0" Name="ChkRemember" Content="记住此选择（下次不再询问）"
+                      VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Button Grid.Column="1" Content="取消" Click="OnCancelClick" Width="80" Margin="0,0,10,0" />
+            <Button Grid.Column="2" Content="同步" Classes="bs-blue" Click="OnConfirmClick" Width="80" />
+        </Grid>
+    </Grid>
+</Window>
