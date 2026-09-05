@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using BeatSaberIndependentMapsManager.Abstractions;
+using BeatSaberIndependentMapsManager.Services;
 using System;
 
 namespace BSIMM.Avalonia.Services;
@@ -20,15 +21,13 @@ internal class AvaloniaMainView : IMainView
 
     public void Log(string message)
     {
-        Dispatcher.UIThread.Post(() => LogCore(message));
+        System.Diagnostics.Debug.WriteLine($"[BSIMM] {message}");
+        LogService.Default.Append(message);
     }
 
     public void InvokeLog(string message)
     {
-        if (Dispatcher.UIThread.CheckAccess())
-            LogCore(message);
-        else
-            Dispatcher.UIThread.Invoke(() => LogCore(message));
+        Log(message);
     }
 
     public void UpdateStatus(string action, string status, int progress)
@@ -50,10 +49,5 @@ internal class AvaloniaMainView : IMainView
             action();
         else
             Dispatcher.UIThread.Post(action);
-    }
-
-    private void LogCore(string message)
-    {
-        System.Diagnostics.Debug.WriteLine($"[BSIMM] {message}");
     }
 }

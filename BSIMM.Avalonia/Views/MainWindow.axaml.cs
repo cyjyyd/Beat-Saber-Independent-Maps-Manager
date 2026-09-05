@@ -28,16 +28,64 @@ public partial class MainWindow : Window
 
     private DispatcherTimer _audioTimer;
 
+    private readonly Queue<string> _logLines = new();
+    private readonly System.Text.StringBuilder _logText = new();
+    private const int MaxVisibleLogLines = 2000;
+
     public MainWindow()
     {
         InitializeComponent();
-        
+
         _audioTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(100)
         };
         _audioTimer.Tick += OnAudioTimerTick;
         Opened += OnOpened;
+
+        InitializeLogPanel();
+    }
+
+    private void InitializeLogPanel()
+    {
+        foreach (var line in LogService.Default.Snapshot())
+            AppendLogLineCore(line);
+        LogService.Default.EntryAdded += OnLogEntry;
+        Closed += (_, _) => LogService.Default.EntryAdded -= OnLogEntry;
+    }
+
+    private void OnLogEntry(string line)
+    {
+        Dispatcher.UIThread.Post(() => AppendLogLineCore(line));
+    }
+
+    private void AppendLogLineCore(string line)
+    {
+        _logLines.Enqueue(line);
+        if (_logLines.Count > MaxVisibleLogLines)
+        {
+            _logLines.Dequeue();
+            _logText.Clear();
+            foreach (var entry in _logLines)
+            {
+                if (_logText.Length > 0) _logText.AppendLine();
+                _logText.Append(entry);
+            }
+        }
+        else
+        {
+            if (_logText.Length > 0) _logText.AppendLine();
+            _logText.Append(line);
+        }
+        LogBox.Text = _logText.ToString();
+        LogBox.CaretIndex = LogBox.Text?.Length ?? 0;
+    }
+
+    private void OnClearLogClick(object? sender, RoutedEventArgs e)
+    {
+        _logLines.Clear();
+        _logText.Clear();
+        LogBox.Text = "";
     }
 
     private async void OnOpened(object? sender, EventArgs e)

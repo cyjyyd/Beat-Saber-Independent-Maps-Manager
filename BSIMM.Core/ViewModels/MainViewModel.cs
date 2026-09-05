@@ -376,6 +376,12 @@ namespace BeatSaberIndependentMapsManager.ViewModels
         [ObservableProperty]
         private string _gameInstancesText = "未检测到 Beat Saber 实例";
 
+        [ObservableProperty]
+        private string _detectionModeText = "检测模式：检测中...";
+
+        [ObservableProperty]
+        private string _detectionModeHint = "";
+
         public void InitializeGameDetection()
         {
             _view.Log("开始检测 Beat Saber 实例...");
@@ -383,6 +389,57 @@ namespace BeatSaberIndependentMapsManager.ViewModels
             GameDetector.LoadVersionFile(versionFilePath);
 
             bool found = GameDetector.Detect();
+            ApplyDetectionResult(found);
+
+            if (File.Exists("hash.cache"))
+            {
+                _view.Log("正在加载本地哈希缓存...");
+                HashCache.LoadCache();
+            }
+        }
+
+        /// <summary>
+        /// Async variant of <see cref="InitializeGameDetection"/> for UIs that must not block
+        /// startup: detection and hash-cache loading run on the thread pool, state updates are
+        /// marshalled back to the UI thread. Never throws — failures are logged and reflected
+        /// in <see cref="GameInstancesText"/>.
+        /// </summary>
+        public async Task InitializeGameDetectionAsync()
+        {
+            try
+            {
+                _view.Log("开始检测 Beat Saber 实例...");
+                string versionFilePath = Path.Combine(AppContext.BaseDirectory, "assets\\json\\bs-versions.json");
+                GameDetector.LoadVersionFile(versionFilePath);
+
+                RunOnUIThread(() =>
+                {
+                    GameInstancesText = "正在检测游戏实例...";
+                    DetectionModeText = "检测模式：检测中...";
+                });
+
+                bool found = await Task.Run(GameDetector.Detect);
+                RunOnUIThread(() => ApplyDetectionResult(found));
+
+                if (File.Exists("hash.cache"))
+                {
+                    _view.Log("正在加载本地哈希缓存...");
+                    await Task.Run(() => HashCache.LoadCache());
+                }
+            }
+            catch (Exception ex)
+            {
+                _view.Log($"游戏实例检测失败：{ex.Message}");
+                RunOnUIThread(() =>
+                {
+                    GameInstancesText = "游戏实例检测失败";
+                    DetectionModeText = "检测模式：未知";
+                });
+            }
+        }
+
+        private void ApplyDetectionResult(bool found)
+        {
             if (!found)
             {
                 _view.Log("未检测到 Beat Saber 实例");
@@ -406,10 +463,17 @@ namespace BeatSaberIndependentMapsManager.ViewModels
                 GameInstancesText = $"游戏版本: {sb.ToString().Trim()}";
             }
 
-            if (File.Exists("hash.cache"))
+            if (GameDetector.MultiInstanceDetect)
             {
-                _view.Log("正在加载本地哈希缓存...");
-                HashCache.LoadCache();
+                DetectionModeText = "检测模式：增强（Everything）";
+                DetectionModeHint = "已通过 Everything 全盘搜索检测游戏实例，可发现所有磁盘上的 Beat Saber 安装目录。";
+                _view.Log("检测到 Everything 增强扩展，将使用增强模式检测 Beat Saber 实例目录");
+            }
+            else
+            {
+                DetectionModeText = "检测模式：普通（注册表）";
+                DetectionModeHint = "未检测到运行中的 Everything，当前通过注册表检测，仅能发现 Steam 库与 Oculus 目录下的标准安装。\n\n安装并运行 Everything（https://www.voidtools.com/zh-cn/）后重启本程序，即可启用全盘增强检测（游戏实例发现与全盘扫描）。";
+                _view.Log("未检测到 Everything 增强扩展，将使用普通模式检测 Beat Saber 实例目录；全盘扫描功能不可用");
             }
         }
 

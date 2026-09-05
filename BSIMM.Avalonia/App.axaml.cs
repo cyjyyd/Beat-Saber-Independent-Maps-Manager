@@ -27,7 +27,9 @@ public partial class App : Application
             mainWindow.DataContext = mainViewModel;
             desktop.MainWindow = mainWindow;
 
-            mainViewModel.InitializeGameDetection();
+            // Detection (Everything query, registry scan) runs off the UI thread so the
+            // main window appears immediately; results arrive via bound properties.
+            _ = mainViewModel.InitializeGameDetectionAsync();
         }
 
         base.OnFrameworkInitializationCompleted();

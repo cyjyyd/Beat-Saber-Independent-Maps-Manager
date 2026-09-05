@@ -494,12 +494,33 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <!-- Tab 4: Run Log -->
+            <TabItem Header="运行日志">
+                <Grid RowDefinitions="Auto,*" Margin="0,10,0,0">
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="清空" Click="OnClearLogClick" Padding="10,4" FontSize="12" />
+                        <TextBlock Text="运行日志（同时写入程序目录下的 BSIMM-日期.log）" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                    </DockPanel>
+                    <Border Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}" CornerRadius="6"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8">
+                        <TextBox Name="LogBox" IsReadOnly="True" TextWrapping="Wrap"
+                                 FontFamily="Consolas,Microsoft YaHei UI" FontSize="12"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Border>
+                </Grid>
+            </TabItem>
         </TabControl>
 
         <!-- Bottom Status Bar -->
         <Border Grid.Row="2" Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="15,8">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding GameInstancesText}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" FontSize="11" Margin="0,0,15,0" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="15" VerticalAlignment="Center" ToolTip.Tip="{Binding DetectionModeHint}">
+                    <TextBlock Text="{Binding DetectionModeText}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" FontSize="11" />
+                    <TextBlock Text="{Binding GameInstancesText}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" FontSize="11" />
+                </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <TextBlock Text="{Binding ActionText}" Foreground="{DynamicResource HighlightBlueBrush}" FontWeight="Bold" />
                     <TextBlock Text="|" Foreground="{DynamicResource BorderHoverBrush}" />
