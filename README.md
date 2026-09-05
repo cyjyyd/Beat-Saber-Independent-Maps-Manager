@@ -15,7 +15,7 @@
 
 | 功能 | 描述 |
 |------|------|
-| 多版本游戏管理 | 自动检测 Steam/Oculus 平台的多个 Beat Saber 安装实例，支持跨版本曲包共享 |
+| 多版本游戏管理 | 自动检测 Steam/Oculus 平台的多个 Beat Saber 安装实例并识别版本号，同步目录时可选择应用到一个或多个版本 |
 | 曲包文件夹管理 | 将歌曲分类文件夹作为独立曲包添加至游戏，或导出为 `.bplist` 歌单文件 |
 | BeatSaver 搜索集成 | 内置 BeatSaver API 搜索，支持高级筛选条件筛选歌曲 |
 | 歌单编辑 | 创建、编辑、导出歌单，支持自定义封面图片 |
@@ -26,15 +26,23 @@
 - **游戏实例管理**
   - 自动检测 Steam 和 Oculus 版本的 Beat Saber 安装
   - 支持多版本共存，自动识别版本号
+  - Everything 增强检测（全盘发现所有安装目录），未安装时自动回退注册表检测
   - Mod 安装状态检测（SongCore、BSML、SiraUtil）
-  - 盗版游戏检测与提示
+  - 同步目录时选择目标游戏版本（支持记住选择），逐实例反馈同步结果
 
 - **歌曲管理**
   - 拖拽添加歌曲分类文件夹
   - 歌曲完整性检测（缺失谱面文件、封面等）
   - 重复添加识别
   - 散落歌曲合并功能
-  - Hash 缓存加速加载
+  - Hash 缓存加速加载（官方哈希索引 bsr→hash 秒查）
+  - 本地谱面预览与音频试听
+  - 谱面更新检测与下载
+
+- **其他**
+  - 运行日志面板与本地日志文件（`BSIMM-日期.log`）
+  - 亮色/暗色/跟随系统主题切换（Avalonia 版）
+  - 自动检查更新（GitHub Releases）
 
 - **歌单功能**
   - 创建自定义歌单
@@ -64,7 +72,7 @@
 | 项目 | 要求 |
 |------|------|
 | 操作系统 | Windows 10/11 |
-| 运行时 | .NET Framework 4.8 或 .NET 8.0+ |
+| 运行时 | .NET 10 Desktop Runtime（如发布包未内置） |
 | 游戏依赖 | Beat Saber (Steam/Oculus 正版) + SongCore Mod |
 
 ### 可选组件
@@ -87,14 +95,15 @@
 
 #### 方法一：添加曲包到游戏（PC 平台）
 
-1. 将歌曲分类文件夹拖入程序窗口
-2. 点击 **保存列表**
-3. 歌曲将作为独立分类曲包添加至 Beat Saber
+1. 将歌曲分类文件夹加入程序（WinForms 支持拖入窗口；Avalonia 点击"添加曲包文件夹"）
+2. 同步目录信息至游戏：WinForms 点击 **保存列表**；Avalonia 使用菜单 **工具 → 同步目录至游戏 (SongCore)**
+3. 检测到多个游戏版本时会弹出选择框，可勾选一个或多个目标版本后同步
+4. 歌曲将作为独立分类曲包添加至 Beat Saber
 
 #### 方法二：导出歌单文件（全平台）
 
-1. 将歌曲分类文件夹拖入程序窗口
-2. 点击 **导出歌单**
+1. 选中要导出的曲包（或选择导出全部）
+2. 点击 **导出选中歌单 (.bplist)** / **导出全部歌单 (.bplist)**
 3. 将生成的 `.bplist` 文件放入游戏的 `Playlists` 目录
 4. 需要安装 PlaylistManager Mod，未下载的歌曲需要在游戏中下载后才能游玩
 
@@ -104,44 +113,37 @@
 
 ### 技术栈
 
-- **框架**: .NET Framework 4.8 / .NET 8.0 Windows Forms
+- **框架**: .NET 10 (`net10.0-windows`)，双前端共享核心库
+  - **WinForms** (`BeatSaberIndependentMapsManager`): 经典界面
+  - **Avalonia 12** (`BSIMM.Avalonia`): 新版界面，支持主题切换
+  - **BSIMM.Core**: 共享核心类库（检测、扫描、筛选、缓存、导出等服务）
+- **MVVM**: CommunityToolkit.Mvvm
 - **JSON 处理**: Newtonsoft.Json
 - **音频播放**: NAudio (支持 Ogg Vorbis)
 - **HTTP 请求**: HttpClient
 - **文件搜索**: Everything SDK (可选增强)
+- **测试**: xUnit（`tests/` 下含内置引擎与 BeatSpiderSharp 一致性对比工具）
 
 ### 目录结构
 
 ```
 BeatSaberIndependentMapsManager/
-├── Program.cs              # 程序入口
-├── MainForm.cs             # 主窗体 (Tabbed UI)
-├── SongMap.cs              # 歌曲地图数据模型
-├── PlayList.cs             # 歌单容器模型
-├── BSVerInfo.cs            # Beat Saber 版本信息
-├── MapHash.cs              # 地图 Hash 包装类
-├── Config.cs               # INI 配置管理
-├── BeatSaverAPI.cs         # BeatSaver API 客户端
-├── BeatSaverMapSlim.cs     # 轻量级地图数据结构
-├── LocalCacheManager.cs    # 本地缓存管理器
-├── LocalCacheReader.cs     # 缓存流式读取器
-├── FilterCondition.cs      # 筛选条件定义
-├── FilterConditionType.cs  # 筛选条件类型枚举
-├── FilterGroup.cs          # 筛选条件组
-├── FilterPreset.cs         # 筛选预设
-├── FilterBuilderForm.cs    # 筛选构建器窗体
-├── FilterBuilderPanel.cs   # 筛选构建器面板
-├── SettingsForm.cs         # 设置窗体
-├── UpdateManager.cs        # 自动更新管理器
-├── GitHubReleaseClient.cs  # GitHub API 客户端
-├── ProgressBarEx.cs        # 自定义进度条
-├── VolumeBarEx.cs          # 自定义音量条
-├── assets/
-│   ├── json/               # JSON 数据文件
-│   │   └── bs-versions.json  # Beat Saber 版本信息
-│   ├── temp/               # 临时文件
-│   └── scripts/            # 脚本文件
-└── tests/                  # 单元测试项目
+├── BeatSaberIndependentMapsManager/   # WinForms 主程序（经典界面）
+│   ├── Program.cs / MainForm.cs       # 入口与主窗体
+│   ├── BatchExportForm.cs             # 批量导出
+│   └── SettingsForm.cs 等筛选/设置窗体
+├── BSIMM.Core/                        # 共享核心类库
+│   ├── Services/                      # 游戏实例检测、扫描、筛选、缓存、导出、预览、日志等服务
+│   ├── ViewModels/MainViewModel.cs    # 两版 UI 共用的主视图模型
+│   ├── LocalCacheManager.cs 等缓存与筛选模型
+│   └── BeatSpider/                    # BeatSpiderSharp 适配层
+├── BSIMM.Avalonia/                    # Avalonia 界面
+│   ├── Views/                         # MainWindow、歌单/设置/预览/版本选择等窗口
+│   └── Services/                      # Avalonia 侧视图适配与封面缓存
+├── libs/BeatSpiderSharp/              # git 子模块（可选筛选引擎）
+├── tests/                             # xUnit 单元测试 + FilterCompare 引擎对比工具
+├── assets/json/bs-versions.json       # Beat Saber 版本清单（用于版本识别）
+└── BeatSaberIndependentMapsManager.sln
 ```
 
 ### 核心数据模型
@@ -233,12 +235,16 @@ BeatSaberIndependentMapsManager/
 
 ```ini
 [Settings]
-HashCache=true      ; 启用 Hash 缓存加速加载
-LastFolder=true     ; 记住上次打开的文件夹
-DownProxy=false     ; 下载代理设置
-LocalCache=false    ; 本地缓存模式
-SkipVersion=        ; 跳过的更新版本号
-LastUpdateCheck=    ; 上次检查更新时间
+HashCache=true             ; 扫描时预计算缓存未收录谱的哈希
+LastFolder=true            ; 记住上次打开的文件夹
+DownProxy=false            ; 下载代理设置
+LocalCache=false           ; 本地缓存模式
+UseSystemProxy=true        ; 使用系统代理
+UseBuiltInFilterEngine=true ; 本地缓存筛选引擎（内置引擎 / BeatSpiderSharp）
+RememberSyncTargets=false  ; 同步目录时记住所选目标版本
+SyncTargetVersions=        ; 记住的目标版本（逗号分隔）
+SkipVersion=               ; 跳过的更新版本号
+LastUpdateCheck=           ; 上次检查更新时间
 ```
 
 ---
@@ -248,15 +254,21 @@ LastUpdateCheck=    ; 上次检查更新时间
 ### 构建项目
 
 ```bash
-# 克隆仓库
-git clone https://github.com/cyjyyd/Beat-Saber-Independent-Maps-Manager.git
+# 克隆仓库（含 BeatSpiderSharp 子模块）
+git clone --recursive https://github.com/cyjyyd/Beat-Saber-Independent-Maps-Manager.git
 cd Beat-Saber-Independent-Maps-Manager
+
+# 若已克隆，先初始化子模块
+git submodule update --init
 
 # 构建
 dotnet build BeatSaberIndependentMapsManager.sln
 
 # 发布 (Release)
 dotnet build BeatSaberIndependentMapsManager.sln -c Release
+
+# 运行 Avalonia 版
+dotnet run --project BSIMM.Avalonia
 ```
 
 ### 运行测试
@@ -271,6 +283,8 @@ dotnet test tests/BeatSaberIndependentMapsManager.Tests/BeatSaberIndependentMaps
 |-----|------|
 | Newtonsoft.Json | JSON 序列化/反序列化 |
 | NAudio | 音频播放（Ogg Vorbis 支持） |
+| CommunityToolkit.Mvvm | MVVM 基础设施（ObservableProperty 等） |
+| Avalonia 12 | 跨平台界面（BSIMM.Avalonia） |
 | Everything64.dll | Everything SDK（可选，增强文件搜索） |
 
 ---
@@ -322,6 +336,8 @@ A: 可能原因：
 - [BSC-ScrapeData](https://github.com/qe201020335/BSC-ScrapeData) - BeatSaver 缓存数据源
 - [Everything](https://www.voidtools.com/) - 文件搜索工具
 - [NAudio](https://github.com/naudio/NAudio) - .NET 音频库
+- [Avalonia](https://avaloniaui.net/) - 跨平台 .NET UI 框架
+- [BeatSpiderSharp](https://github.com/cyjyyd/BeatSpiderSharp) - 可选筛选引擎
 
 ---
 
