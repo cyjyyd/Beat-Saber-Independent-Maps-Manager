@@ -20,13 +20,13 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout (with submodules)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
           submodules: recursive
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -52,9 +52,30 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path publish/BSIMM/* -DestinationPath "BSIMM-$env:TAG.zip"
 
+      # 先保留构建产物：即使创建 Release 失败也能从本次运行中下载 zip 手动发布
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: BSIMM-${{ env.TAG }}
+          path: BSIMM-${{ env.TAG }}.zip
+          if-no-files-found: error
+
+      # GitHub API 偶发 HTTP 5xx（v1.4.1 发布时遇到），带重试；已存在同名 Release 时改为上传资产
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          gh release create $env:TAG "BSIMM-$env:TAG.zip" --draft --title "$env:TAG" --generate-notes
+          $zip = "BSIMM-$env:TAG.zip"
+          for ($i = 1; $i -le 4; $i++) {
+            gh release view $env:TAG *> $null
+            if ($LASTEXITCODE -eq 0) {
+              gh release upload $env:TAG $zip --clobber
+            } else {
+              gh release create $env:TAG $zip --draft --title "$env:TAG" --generate-notes --verify-tag
+            }
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "::warning::第 $i 次创建 Release 失败，$(15 * $i) 秒后重试"
+            Start-Sleep -Seconds (15 * $i)
+          }
+          throw "创建 Release 失败，请从本次运行的 Artifacts 下载 zip 手动发布"
