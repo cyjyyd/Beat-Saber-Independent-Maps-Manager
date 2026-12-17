@@ -1,0 +1,60 @@
+name: Release
+
+# 推送 v* 标签时构建 Avalonia 版并创建 Release 草稿（需手动补充说明后发布）
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要打包的标签（如 v1.4.1）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify version matches tag
+        shell: pwsh
+        run: |
+          $expected = $env:TAG.TrimStart('v')
+          $m = Select-String -Path BSIMM.Core/AppVersion.cs -Pattern 'CurrentVersion = "([^"]+)"'
+          $actual = $m.Matches[0].Groups[1].Value
+          if ($actual -ne $expected) { throw "AppVersion.CurrentVersion ($actual) 与标签 ($expected) 不一致" }
+
+      - name: Test
+        run: dotnet test tests/BeatSaberIndependentMapsManager.Tests/BeatSaberIndependentMapsManager.Tests.csproj -c Release
+
+      # 常规发布：不含 .NET 运行时（与历史 Release 一致）
+      - name: Publish Avalonia (framework-dependent, win-x64)
+        run: >
+          dotnet publish BSIMM.Avalonia/BSIMM.Avalonia.csproj
+          -c Release -r win-x64 --self-contained false
+          -o publish/BSIMM
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path publish/BSIMM/* -DestinationPath "BSIMM-$env:TAG.zip"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release create $env:TAG "BSIMM-$env:TAG.zip" --draft --title "$env:TAG" --generate-notes

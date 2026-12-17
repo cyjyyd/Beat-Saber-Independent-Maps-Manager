@@ -16,7 +16,7 @@
     <UpdateRequired>false</UpdateRequired>
     <MapFileExtensions>true</MapFileExtensions>
     <ApplicationRevision>0</ApplicationRevision>
-    <ApplicationVersion>1.4.0.%2a</ApplicationVersion>
+    <ApplicationVersion>1.4.1.%2a</ApplicationVersion>
     <IsWebBootstrapper>false</IsWebBootstrapper>
     <UseApplicationTrust>false</UseApplicationTrust>
     <BootstrapperEnabled>true</BootstrapperEnabled>
@@ -79,7 +79,6 @@
 	  <WarningLevel>4</WarningLevel>
 	</PropertyGroup>
   <ItemGroup>
-    <Compile Remove="LocalCacheFilterTest.cs" />
     <Compile Remove="libs\**\*.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Compile Remove="packages\**\*.cs" />

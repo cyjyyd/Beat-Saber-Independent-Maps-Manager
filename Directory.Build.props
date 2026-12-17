@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    SixLabors.ImageSharp 3.1.12 安全公告抑制（经评估不可达）
+
+    来源：BeatSpiderSharp.Core（子模块）间接引入，仅在 PlaylistExporter.GetCoverAsync 中
+    解码程序集内嵌的 cover.png 并编码为 JPEG，不处理任何外部/不可信图片。
+    下列漏洞均位于 TIFF 编解码、HistogramEqualization 或 ICC 解析路径，本项目不会触达。
+
+    修复版本 3.2.0+ / 4.1.2+ 在构建时强制要求 Six Labors 许可证密钥，
+    长期方案见 v1.5 规划：以 SkiaSharp 替换子模块中的封面生成后移除 ImageSharp。
+  -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
+  </ItemGroup>
+</Project>
